@@ -55,6 +55,10 @@ export function phieuToQuestions(html: string): HtmlQuizResult | null {
     n++;
     const before = questions.length;
     const de = esc(c.de);
+    // Quickplay giữ một hình cho đề bài: phiếu có từ hai hình thì báo để thầy cô ghép hình hoặc thêm lại
+    if (Array.isArray(c.anh) && c.anh.filter((x: unknown) => typeof x === 'string' && x.startsWith('data:image/')).length > 1) {
+      warnings.push(`Câu ${n}: đề bài có ${c.anh.length} hình, mới nhập hình đầu tiên. Thầy cô xem lại hình của câu này sau khi lưu.`);
+    }
     switch (c.kieu) {
       case 'chon': {
         const dap = new Set<number>(c.dap ?? []);
@@ -145,6 +149,11 @@ export function phieuToQuestions(html: string): HtmlQuizResult | null {
             if (Array.isArray(it)) {
               out.push('– '.repeat(depth) + label(String(it[0])));
               flat((it[1] as unknown[]) ?? [], depth + 1);
+              // khối "nếu … thì … nếu không thì …": nhánh "nếu không thì" là phần tử thứ ba
+              if (Array.isArray(it[2])) {
+                out.push('– '.repeat(depth) + 'nếu không thì');
+                flat(it[2] as unknown[], depth + 1);
+              }
             } else out.push('– '.repeat(depth) + label(String(it)));
           }
         };
