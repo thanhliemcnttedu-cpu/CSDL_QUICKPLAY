@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Plus, Copy, Trash2, ArrowUp, ArrowDown, AlertTriangle, CheckCircle2, Pencil, Play, Loader2, Sparkles, Coins, Image as ImageIcon, Music, Youtube, Clock, Eye, Upload, Layers, ClipboardList, FolderInput } from 'lucide-react';
+import { ArrowLeft, Plus, Copy, Trash2, ArrowUp, ArrowDown, AlertTriangle, CheckCircle2, Pencil, Play, Loader2, Sparkles, Coins, Image as ImageIcon, Music, Youtube, Clock, Eye, Upload, Layers, ClipboardList, FolderInput, Shuffle, Undo2 } from 'lucide-react';
 import { MoveQuestionDialog } from '../components/MoveQuestionDialog';
 import type { Question, QuestionType, Quiz } from '../lib/types';
 import { api } from '../lib/api';
 import { COMPOSER_TYPES, TYPE_LABELS, DEFAULT_QUIZ_TITLE } from '../lib/factory';
 import { validateQuestion } from '../lib/grading';
 import { htmlToText, uid } from '../lib/util';
+import { mixByType, sameTypeNeighbors } from '../lib/mixQuestions';
 import { QuestionComposer } from '../components/QuestionComposer';
 import { ScratchBlock } from '../components/ScratchBlock';
 import { isScratchSteps } from '../lib/scratchBlock';
@@ -101,6 +102,7 @@ export default function Editor() {
   const [perPoints, setPerPoints] = useState('10');
   const [allPoints, setAllPoints] = useState('10');
   const [picked, setPicked] = useState<Set<string>>(new Set()); // câu đang được đánh dấu chọn (để xóa nhiều câu một lần)
+  const [beforeMix, setBeforeMix] = useState<string[] | null>(null); // thứ tự câu trước lần xáo trộn gần nhất (để hoàn tác)
   if (!quiz) return <Spinner />;
   const qs = quiz.questions;
   const setQs = (questions: Question[]) => update({ ...latest.current!, questions });
@@ -151,6 +153,24 @@ export default function Editor() {
     setQs([]);
     setPicked(new Set());
     toast(`Đã xóa toàn bộ ${n} câu hỏi.`, 'ok');
+  };
+  // Xáo trộn để các dạng câu nằm xen kẽ nhau (soạn theo nhóm cho tiện, bấm một lần là trộn). Giữ thứ tự cũ để hoàn tác.
+  const mixAll = () => {
+    const cur = latest.current!.questions;
+    if (cur.length < 2) return;
+    const mixed = mixByType(cur);
+    setBeforeMix(cur.map((x) => x.id));
+    setQs(mixed);
+    const near = sameTypeNeighbors(mixed);
+    toast(near ? `Đã xáo trộn ${cur.length} câu. Còn ${near} chỗ hai câu cùng dạng đứng liền nhau vì một dạng có quá nhiều câu.` : `Đã xáo trộn ${cur.length} câu, các dạng câu nằm xen kẽ nhau.`, 'ok');
+  };
+  const undoMix = () => {
+    const cur = latest.current!.questions;
+    const pos = new Map((beforeMix ?? []).map((id, i) => [id, i]));
+    // câu thêm sau khi xáo trộn (không có trong thứ tự cũ) nằm cuối
+    setQs(cur.slice().sort((x, y) => (pos.get(x.id) ?? 1e9) - (pos.get(y.id) ?? 1e9)));
+    setBeforeMix(null);
+    toast('Đã trả lại thứ tự câu hỏi như trước khi xáo trộn.', 'ok');
   };
   const applyTimeAll = async () => {
     const cur = latest.current!.questions;
@@ -291,7 +311,7 @@ export default function Editor() {
       </div>
 
       {qs.length > 0 && (
-        <div className={`card tight qpick-bar ${pickedNow.length ? 'on' : ''}`} role="group" aria-label="Chọn câu hỏi để xóa">
+        <div className={`card tight qpick-bar ${pickedNow.length ? 'on' : ''}`} role="group" aria-label="Chọn, xáo trộn và xóa câu hỏi">
           <label className="switch">
             <input type="checkbox" checked={allPicked} ref={(el) => { if (el) el.indeterminate = pickedNow.length > 0 && !allPicked; }}
               onChange={(e) => pickAll(e.target.checked)} />
@@ -299,6 +319,8 @@ export default function Editor() {
           </label>
           <span className="small muted grow">{pickedNow.length ? <>Đã chọn <b>{pickedNow.length}</b> câu</> : 'Tích ô cạnh số câu để chọn câu cần xóa.'}</span>
           {pickedNow.length > 0 && <button className="btn sm ghost" onClick={() => pickAll(false)}>Bỏ chọn</button>}
+          {qs.length > 1 && <button className="btn sm" onClick={mixAll} title="Trộn thứ tự để các dạng câu (một đáp án, đúng/sai, sắp xếp…) nằm xen kẽ nhau"><Shuffle size={16} /> Xáo trộn câu hỏi</button>}
+          {beforeMix && <button className="btn sm ghost" onClick={undoMix}><Undo2 size={16} /> Hoàn tác xáo trộn</button>}
           <button className="btn sm danger" disabled={!pickedNow.length} onClick={delPicked}><Trash2 size={16} /> Xóa {pickedNow.length || ''} câu đã chọn</button>
           <button className="btn sm dout" onClick={delAll}><Trash2 size={16} /> Xóa toàn bộ câu hỏi</button>
         </div>
