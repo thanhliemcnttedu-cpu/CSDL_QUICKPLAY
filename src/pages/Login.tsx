@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff, GraduationCap, KeyRound, LogIn, Mail, ShieldCheck, Upload } from 'lucide-react';
 import {
-  DEFAULT_ADMIN_USER, accountRequired, adminAuth, adminBootLogin, adminSignedIn, adminUrl, currentAccount, forgotFinish, forgotStart, isDefaultAdminPassword, login, markDefaultAdminPassword, setAdminUrl,
+  accountRequired, adminAuth, adminBootLogin, adminSignedIn, adminUrl, currentAccount, forgotFinish, forgotStart, isDefaultAdminPassword, login, markDefaultAdminPassword, setAdminUrl,
 } from '../lib/account';
 import { parseLinkFile, pingScript, saveLink } from '../lib/installer';
 import { pickFile } from '../components/MediaTools';
@@ -24,7 +24,7 @@ export default function Login({ role: fixed }: { role?: Role }) {
   const nextRaw = params.get('next') ?? '';
   const next = nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : null;
   const [role, setRole] = useState<Role | null>(fixed ?? (asked === 'admin' || asked === 'teacher' ? asked : null));
-  const [username, setUsername] = useState(role === 'admin' ? DEFAULT_ADMIN_USER : '');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [err, setErr] = useState('');
@@ -48,7 +48,7 @@ export default function Login({ role: fixed }: { role?: Role }) {
     setRole(r);
     setErr('');
     setPassword('');
-    setUsername(r === 'admin' ? DEFAULT_ADMIN_USER : '');
+    setUsername(''); // không điền sẵn tên quản trị: người lạ mở trang không thấy ngay tên tài khoản
   };
 
   const submitTeacher = async () => {
@@ -196,12 +196,12 @@ export default function Login({ role: fixed }: { role?: Role }) {
               <b>{role === 'teacher' ? 'Cách 2: nhập tên đăng nhập và mật khẩu giáo viên' : '2. Nhập tên đăng nhập và mật khẩu quản trị'}</b>
               <label className="field">
                 <span>Tên đăng nhập</span>
-                <input className="input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus={role === 'teacher'} />
+                <input className="input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus />
               </label>
               <label className="field">
                 <span>Mật khẩu</span>
                 <div className="row" style={{ flexWrap: 'nowrap' }}>
-                  <input className="input" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus={role === 'admin'} />
+                  <input className="input" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
                   <button type="button" className="btn icon" onClick={() => setShow((x) => !x)} aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
                 </div>
               </label>
