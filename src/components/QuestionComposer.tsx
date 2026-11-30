@@ -14,6 +14,8 @@ import { OPTION_LABELS, formatBytes, hashString } from '../lib/util';
 import { checkAudio, imageFromPaste, PasteImageDialog, pickFile, useImageUpload, useRecorder, VideoUrlDialog } from './MediaTools';
 import { useToast } from './ui';
 import { PlayQuestion } from './PlayQuestion';
+import { ScratchBlock } from './ScratchBlock';
+import { isScratchSteps } from '../lib/scratchBlock';
 
 const TYPE_ICON: Record<string, typeof CircleDot> = {
   single_choice: CircleDot, multiple_select: ListChecks, true_false: Eye, fill_blank: TextCursorInput,
@@ -702,9 +704,16 @@ function Preview({ q, d }: { q: Question; d: Draft }) {
         </div>
       )}
       {d.type === 'reorder' && (
-        <ol style={{ margin: 0, paddingLeft: 22 }}>
-          {d.steps.map((s) => <li key={s.id}>{s.text || <i className="muted">(trống)</i>}</li>)}
-        </ol>
+        isScratchSteps(d.steps.map((s) => s.text)) ? (
+          // Ghép chương trình Scratch: xem trước đúng dạng khối lệnh học sinh sẽ thấy
+          <ol className="sb-list">
+            {d.steps.map((s) => <li key={s.id}>{s.text && !s.image ? <ScratchBlock text={s.text} /> : s.text || <i className="muted">(trống)</i>}</li>)}
+          </ol>
+        ) : (
+          <ol style={{ margin: 0, paddingLeft: 22 }}>
+            {d.steps.map((s) => <li key={s.id}>{s.text || <i className="muted">(trống)</i>}</li>)}
+          </ol>
+        )
       )}
       {d.type === 'matching' && (
         <div className="stack" style={{ gap: 6 }}>

@@ -19,6 +19,21 @@ export function normalizeText(s: string, rule: 'exact' | 'ignore_case', noAccent
 /** Bỏ dấu tiếng Việt: "Hà Nội" → "Ha Noi". */
 export const stripAccents = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').normalize('NFC');
 
+/**
+ * Câu sắp xếp: từng vị trí trong thứ tự của học sinh có đúng không.
+ * Hai bước giống hệt nhau (cùng chữ, cùng hình – ví dụ hai khối "di chuyển (30) bước" trong một chương trình Scratch)
+ * thay chỗ cho nhau vẫn là đúng: học sinh không thể phân biệt chúng.
+ */
+export function reorderRight(q: Question, optionIds: string[]): boolean[] {
+  // bước còn để trống (chưa có chữ, chưa có hình) thì không so nội dung
+  const face = (o?: { text: string; image_url?: string }) => (o && (o.text.trim() || o.image_url) ? o.text.trim() + '' + (o.image_url ?? '') : null);
+  const byId = new Map(q.options.map((o) => [o.option_id, o]));
+  return q.options
+    .slice()
+    .sort((x, y) => (x.order_index ?? 0) - (y.order_index ?? 0))
+    .map((o, i) => optionIds[i] === o.option_id || (face(o) !== null && face(byId.get(optionIds[i])) === face(o)));
+}
+
 /** Trả về tỉ lệ đúng 0..1 (đã áp dụng quy tắc chấm toàn phần / từng phần). */
 export function gradeRatio(q: Question, a: Answer): number {
   if (a.kind === 'none' || a.kind === 'oral' || q.type === 'oral') return 0; // trả lời miệng: chờ giáo viên chấm
@@ -63,13 +78,10 @@ export function gradeRatio(q: Question, a: Answer): number {
     }
     case 'reorder': {
       if (a.kind !== 'order') return 0;
-      const expected = q.options
-        .slice()
-        .sort((x, y) => (x.order_index ?? 0) - (y.order_index ?? 0))
-        .map((o) => o.option_id);
-      if (!expected.length || a.option_ids.length !== expected.length) return 0;
-      const ok = expected.filter((id, i) => a.option_ids[i] === id).length;
-      return partial ? ok / expected.length : ok === expected.length ? 1 : 0;
+      const right = reorderRight(q, a.option_ids);
+      if (!right.length || a.option_ids.length !== right.length) return 0;
+      const ok = right.filter(Boolean).length;
+      return partial ? ok / right.length : ok === right.length ? 1 : 0;
     }
     case 'matching': {
       if (a.kind !== 'match') return 0;

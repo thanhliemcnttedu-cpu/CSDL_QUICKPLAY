@@ -1,8 +1,10 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, GripVertical, Send, X } from 'lucide-react';
 import type { Option, Question } from '../lib/types';
-import type { Answer } from '../lib/grading';
-import { OPTION_LABELS, sanitizeHtml, shuffle } from '../lib/util';
+import { reorderRight, type Answer } from '../lib/grading';
+import { OPTION_LABELS, htmlToText, sanitizeHtml, shuffle } from '../lib/util';
+import { isScratchSteps } from '../lib/scratchBlock';
+import { ScratchBlock } from './ScratchBlock';
 import { OptImage, StemMedia } from './MediaView';
 import { SHAPES, optColor } from './shapes';
 import { sfx } from '../lib/sound';
@@ -413,6 +415,9 @@ function Reorder({ q, seed, disabled, reveal, chosen, onSubmit, draft, onDraft }
     return saved.map((id) => q.options.find((o) => o.option_id === id)!).filter(Boolean);
   });
   const [dragI, setDragI] = useState<number | null>(null);
+  // Ghép chương trình Scratch: vẽ từng bước thành khối lệnh màu (bước có ảnh thì giữ ảnh như cũ)
+  const scratch = useMemo(() => isScratchSteps(q.options.map((o) => htmlToText(o.text))), [q]);
+  const body = (o: Option) => (scratch && !o.image_url ? <ScratchBlock text={htmlToText(o.text)} /> : <OptionBody o={o} />);
   const chosenIds = new Set(items.map((o) => o.option_id));
   const rest = pool.filter((o) => !chosenIds.has(o.option_id));
   const update = (arr: Option[]) => {
@@ -428,6 +433,7 @@ function Reorder({ q, seed, disabled, reveal, chosen, onSubmit, draft, onDraft }
     update(arr);
   };
   const full = items.length === q.options.length;
+  const right = reveal ? reorderRight(q, items.map((o) => o.option_id)) : [];
   return (
     <>
       <div className="pq-order">
@@ -435,8 +441,8 @@ function Reorder({ q, seed, disabled, reveal, chosen, onSubmit, draft, onDraft }
           <div className="stack" style={{ gap: 8 }}>
             <Hint>① Bấm lần lượt các bước theo thứ tự:</Hint>
             {rest.map((o) => (
-              <button key={o.option_id} type="button" className="pq-step" disabled={disabled} onClick={() => (sfx.pop(), update([...items, o]))}>
-                <OptionBody o={o} />
+              <button key={o.option_id} type="button" className={`pq-step ${scratch ? 'sb-host' : ''}`} disabled={disabled} onClick={() => (sfx.pop(), update([...items, o]))}>
+                {body(o)}
               </button>
             ))}
             {!rest.length && <p className="pq-empty">Đã chọn hết các bước</p>}
@@ -449,7 +455,7 @@ function Reorder({ q, seed, disabled, reveal, chosen, onSubmit, draft, onDraft }
             {items.map((o, i) => (
               <li
                 key={o.option_id}
-                className={`order-item pq-picked ${dragI === i ? 'dragging' : ''} ${reveal ? (o.order_index === i ? 'right' : 'wrong') : ''}`}
+                className={`order-item pq-picked ${dragI === i ? 'dragging' : ''} ${reveal ? (right[i] ? 'right' : 'wrong') : ''}`}
                 draggable={!disabled}
                 onDragStart={() => setDragI(i)}
                 onDragEnd={() => setDragI(null)}
@@ -463,7 +469,7 @@ function Reorder({ q, seed, disabled, reveal, chosen, onSubmit, draft, onDraft }
               >
                 {!reveal && <GripVertical size={20} aria-hidden style={{ color: '#94a3b8', cursor: 'grab', flex: 'none' }} />}
                 <span className="pq-no">{i + 1}</span>
-                <span className="grow"><OptionBody o={o} /></span>
+                <span className="grow">{body(o)}</span>
                 {!reveal && (
                   <>
                     <button className="btn icon sm ghost" disabled={disabled || i === 0} onClick={() => move(i, i - 1)} aria-label="Đưa lên trên"><ArrowUp size={18} /></button>
@@ -471,7 +477,7 @@ function Reorder({ q, seed, disabled, reveal, chosen, onSubmit, draft, onDraft }
                     <button className="btn icon sm ghost" disabled={disabled} onClick={() => (sfx.pop(), update(items.filter((x) => x !== o)))} aria-label="Bỏ bước này" style={{ color: '#dc2626' }}><X size={18} /></button>
                   </>
                 )}
-                {reveal && (o.order_index === i ? <Check size={20} color="#129a4b" /> : <X size={20} color="#dc2626" />)}
+                {reveal && (right[i] ? <Check size={20} color="#129a4b" /> : <X size={20} color="#dc2626" />)}
               </li>
             ))}
           </ol>

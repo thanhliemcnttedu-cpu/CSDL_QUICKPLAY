@@ -8,6 +8,8 @@ import { COMPOSER_TYPES, TYPE_LABELS, DEFAULT_QUIZ_TITLE } from '../lib/factory'
 import { validateQuestion } from '../lib/grading';
 import { htmlToText, uid } from '../lib/util';
 import { QuestionComposer } from '../components/QuestionComposer';
+import { ScratchBlock } from '../components/ScratchBlock';
+import { isScratchSteps } from '../lib/scratchBlock';
 import { HostSetupDialog } from '../components/HostSetupDialog';
 import { ImportDialog } from '../components/ImportDialog';
 import { QuestionBankDialog } from '../components/QuestionBankDialog';
@@ -431,8 +433,14 @@ function AnswerSummary({ q }: { q: Question }) {
           {(q.distractors ?? []).map((w) => <span key={w} className="wchip">{w}</span>)}
         </div>
       );
-    case 'reorder':
+    case 'reorder': {
+      const steps = q.options.slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+      // Ghép chương trình Scratch: hiện chương trình đáp án dạng khối lệnh
+      if (isScratchSteps(steps.map((o) => t(o.text)))) {
+        return <ol className="sb-list">{steps.map((o) => <li key={o.option_id}>{o.image_url ? `[ảnh] ${t(o.text)}` : <ScratchBlock text={t(o.text)} />}</li>)}</ol>;
+      }
       return <div className="opts">{q.options.slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)).map((o, i) => <span key={o.option_id} className="badge">{i + 1}. {t(o.text) || '[ảnh]'}</span>)}</div>;
+    }
     case 'matching': {
       const R = q.options.filter((o) => o.side === 'right');
       return (

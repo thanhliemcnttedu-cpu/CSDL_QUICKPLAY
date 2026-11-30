@@ -1,0 +1,38 @@
+/* Khối lệnh Scratch trong câu ghép chương trình (ScratchBlock.tsx). Màu lấy theo nhóm lệnh qua --sb-m / --sb-v / --sb-d. */
+.sb-row { display: inline-flex; align-items: stretch; max-width: 100%; vertical-align: middle; padding-left: calc(max(0, var(--sb-depth, 0) - 1) * 18px); }
+/* Khối nằm trong "lặp lại" / "nếu … thì": thanh cam bên trái như miệng khối chữ C */
+.sb-inside { flex: none; width: 12px; margin-right: 6px; border-radius: 4px; background: #ffab19; box-shadow: inset 0 0 0 1px #cf8b17; }
+.sb {
+  position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 40px; max-width: 100%;
+  padding: 7px 12px 9px; border-radius: 6px; background: var(--sb-m); border: 1px solid var(--sb-v); border-bottom-width: 3px;
+  color: #fff; font-weight: 700; font-size: 1rem; line-height: 1.3; text-align: left; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+  overflow-wrap: anywhere;
+}
+/* Mấu nối phía dưới khối lệnh */
+.sb-lenh::after, .sb-c::after, .sb-mu::after {
+  content: ''; position: absolute; left: 16px; bottom: -8px; width: 22px; height: 6px; background: var(--sb-m);
+  border: 1px solid var(--sb-v); border-top: 0; border-radius: 0 0 5px 5px;
+}
+.sb-mu { border-radius: 22px 44px 6px 6px / 20px 20px 6px 6px; padding-top: 10px; }
+.sb-c { padding-right: 26px; border-bottom-left-radius: 0; box-shadow: inset 12px 0 0 var(--sb-v); padding-left: 22px; }
+.sb-else { min-height: 30px; padding: 4px 12px 5px 22px; border-radius: 0 6px 6px 0; box-shadow: inset 12px 0 0 var(--sb-v); }
+.sb-flag { color: #4cbf56; font-size: 1.15em; text-shadow: 0 0 1px #2e8e3a, 0 1px 0 #2e8e3a; }
+.sb-in { background: #fff; color: #575e75; border: 1px solid var(--sb-v); border-radius: 99px; padding: 1px 9px; min-width: 28px; text-align: center; text-shadow: none; white-space: pre-wrap; }
+.sb-color { display: inline-block; width: 30px; height: 20px; border-radius: 99px; border: 2px solid #fff; }
+.sb-pick { background: var(--sb-d); border: 1px solid var(--sb-v); border-radius: 99px; padding: 1px 9px; }
+.sb-pick.sq { border-radius: 5px; }
+.sb-rep { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; background: var(--sb-m); border: 1px solid var(--sb-v); border-radius: 99px; padding: 2px 8px; min-height: 26px; }
+.sb-bool {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; background: var(--sb-m); min-height: 28px; padding: 2px 16px;
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
+}
+.sb-bool:not([style]) { background: var(--sb-v); }
+
+/* Trong danh sách bước của câu sắp xếp: thẻ bước gọn lại, khối lệnh là phần chính */
+.pq-step.sb-host { padding: 8px 12px 12px; }
+.order-item .sb-row { margin-bottom: 4px; }
+/* Danh sách câu ở màn soạn đề và khung xem trước: khối nhỏ hơn */
+.sb-list { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; margin: 4px 0 6px; padding: 0; list-style: none; }
+.sb-list .sb { font-size: 0.86rem; min-height: 32px; padding: 4px 10px 6px; }
+.sb-list .sb-c, .sb-list .sb-else { padding-left: 20px; }
+@media (max-width: 480px) { .sb { font-size: 0.92rem; padding: 6px 10px 8px; } .sb-c { padding-left: 20px; padding-right: 14px; } }
