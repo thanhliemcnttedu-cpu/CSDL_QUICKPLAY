@@ -246,7 +246,7 @@ export default function Settings() {
                 {saved.folderUrl && <a className="btn sm" href={saved.folderUrl} target="_blank" rel="noopener noreferrer"><FolderOpen size={16} /> Mở thư mục</a>}
               </div>
             ) : (
-              <div className="conn-off" role="status"><TriangleAlert size={22} /> Chưa kết nối Google Drive. Làm lần lượt 5 bước bên dưới.</div>
+              <div className="conn-off" role="status"><TriangleAlert size={22} /> Thầy cô chưa cập nhật thư mục lưu trữ dữ liệu câu hỏi cá nhân (chưa kết nối Google Drive). Làm lần lượt 5 bước bên dưới.</div>
             )}
             {server && 'error' in server && <div className="alert error" role="alert">Không gọi được Apps Script đang lưu: {server.error}</div>}
 

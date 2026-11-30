@@ -749,6 +749,10 @@ kbd { padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border); bac
 .script-notice > span small { font-size: 0.86rem; opacity: 0.9; }
 .script-notice > svg { flex: none; }
 @media (max-width: 600px) { .script-notice .btn { width: 100%; justify-content: center; } }
+/* Dòng báo tài khoản đang đăng nhập, đầu mọi trang giáo viên */
+.acc-notice { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 14px; margin-bottom: 10px; background: var(--primary-soft); color: var(--primary-ink); border: 1px solid var(--border); font-size: 0.95rem; }
+.acc-notice > svg { flex: none; }
+.acc-notice > span { min-width: 0; overflow-wrap: anywhere; }
 
 /* Dùng Gemini trên trình duyệt: sao chép lời nhắc, dán câu trả lời về */
 .gem-web { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 16px; border: 1.5px dashed #9cc3ff; background: #f7faff; }

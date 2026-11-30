@@ -8,6 +8,7 @@ import { DriveFullBanner } from './components/BackupTools';
 import { SyncBadge } from './components/SyncBadge';
 import { startSync } from './lib/api';
 import { ScriptUpdateNotice, ServerVersionInfo } from './components/ScriptUpdate';
+import { TeacherNotices } from './components/TeacherNotices';
 import { TopbarClock } from './components/TopbarClock';
 import { MusicButton } from './components/MusicButton';
 import { accountRequired, checkSession, currentAccount, logout } from './lib/account';
@@ -133,7 +134,7 @@ function TeacherShell({ children }: { children: ReactNode }) {
         <MusicButton scope="teacher" className="btn sm ghost topbar-music" />
         <AccountChip />
       </header>
-      <main className="page"><MediaInlineNotice /><ScriptUpdateNotice /><DriveFullBanner /><PaperLiveNotice />{children}</main>
+      <main className="page"><MediaInlineNotice /><TeacherNotices /><ScriptUpdateNotice /><DriveFullBanner /><PaperLiveNotice />{children}</main>
       <AppFooter />
     </>
   );
