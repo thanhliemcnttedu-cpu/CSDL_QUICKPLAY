@@ -11,6 +11,7 @@ import { enterFullscreen, fullscreenSupported, isFullscreen, reloadPage, takeRel
 import { api } from '../lib/api';
 import { readSnap, saveSnap, takeBoot, type SessionQuiz } from '../lib/bootCache';
 import { startPolling } from '../lib/pollTimer';
+import { addPending, mergePending, readPending, removePending, retryDelay, stillPending } from '../lib/answerOutbox';
 import type { AnswerRecord } from '../lib/types';
 import { computeBonus, computeScore, gradeRatio, type Answer } from '../lib/grading';
 import { totalOf } from '../lib/report';
@@ -143,6 +144,26 @@ export default function Play() {
     return settings.shuffle_questions && settings.mode !== 'instructor_paced' ? shuffle(quiz.questions, hashString(me.player_id)) : quiz.questions;
   }, [quiz, settings, me]);
 
+  // Gửi một đáp án ở nền. Mất mạng hoặc máy chủ đang bận thì tự gửi lại (2, 4, 8 giây rồi 15 giây một lần) cho tới khi
+  // máy chủ nhận; đáp án nằm trong hàng chờ của thẻ trình duyệt nên tải lại trang cũng không mất.
+  const sendRecord = useCallback((record: AnswerRecord) => {
+    if (!me) return;
+    const pid = me.player_id;
+    const go = (tries: number) => {
+      if (!stillPending(pin, pid, record)) return; // em đã chọn lại đáp án khác cho câu này: bản mới có lượt gửi riêng
+      api.submitAnswer(pin, pid, record).then(() => {
+        removePending(pin, pid, record);
+        if (tries) setOffline(false);
+      }).catch((e) => {
+        // máy chủ từ chối (đã khóa câu, hết hạn…): gửi lại cũng vậy
+        if (!(e as { retryable?: boolean }).retryable) return removePending(pin, pid, record);
+        setOffline(true);
+        window.setTimeout(() => go(tries + 1), retryDelay(tries));
+      });
+    };
+    go(0);
+  }, [pin, me]);
+
   // Tải đề + khôi phục tiến độ
   useEffect(() => {
     if (!me) return;
@@ -164,7 +185,12 @@ export default function Play() {
         const r: SessionQuiz = boot ?? snap ?? (await api.getSessionQuiz(pin, me.player_id));
         if (!boot && !snap) saveSnap(pin, me.player_id, r);
         show(r);
-        const prog = await progP;
+        // Đáp án em đã chọn nhưng chưa tới máy chủ (mất mạng, tải lại trang giữa chừng): tính là đã trả lời và gửi tiếp
+        const waiting = readPending(pin, me.player_id);
+        const got = await progP;
+        const prog = got ? { ...got, answers: mergePending(got.answers, waiting) }
+          : waiting.length ? { current_index: 0, draft: null, answers: waiting } : null;
+        waiting.forEach(sendRecord);
         if (prog) {
           const done = new Set(prog.answers.map((a) => a.q_index));
           setAnswered(done);
@@ -189,7 +215,7 @@ export default function Play() {
         setErr((e as Error).message);
       }
     })();
-  }, [pin, me]);
+  }, [pin, me, sendRecord]);
 
   // Thăm dò trạng thái phiên (thay cho WebSocket: Apps Script không hỗ trợ socket)
   const doPoll = useCallback(async () => {
@@ -391,21 +417,10 @@ export default function Play() {
         correct: !oral && ratio === 1, ratio, score: pts, coins, pending: oral || undefined, time_ms: Math.round(timeMs), at: Date.now(),
         attempt: retry?.round, change: (paced && changed.current.has(pos)) || again || undefined,
       };
-      // Gửi câu trả lời; mất mạng hoặc máy chủ đang bận thì tự gửi lại ở nền (2, 4, 8, 15 giây) để không mất bài của em
-      const send = async (tries: number): Promise<void> => {
-        try {
-          await api.submitAnswer(pin, me.player_id, record);
-          if (tries) setOffline(false);
-        } catch (e) {
-          if (!(e as { retryable?: boolean }).retryable) return; // máy chủ từ chối (đã khóa câu, hết hạn…): gửi lại cũng vậy
-          setOffline(true);
-          const wait = [2000, 4000, 8000, 15000][tries];
-          if (wait) window.setTimeout(() => send(tries + 1), wait);
-        }
-      };
-      // Gửi ở nền, KHÔNG chờ máy chủ trả lời mới cho chuyển câu: đúng/sai đã chấm ngay trên máy em,
-      // nên nút "Câu tiếp theo" và đồng hồ tự chuyển chạy ngay (trước đây phải chờ Apps Script 1–3 giây, lớp đông còn lâu hơn).
-      void send(0);
+      // Ghi vào hàng chờ của thẻ trình duyệt rồi gửi ở nền, KHÔNG chờ máy chủ trả lời mới cho chuyển câu: đúng/sai đã chấm
+      // ngay trên máy em, nên nút "Câu tiếp theo" và đồng hồ tự chuyển chạy ngay (Apps Script mất 1–3 giây, lớp đông còn lâu hơn).
+      addPending(pin, me.player_id, record);
+      sendRecord(record);
       // Mở khóa sau khi giao diện đã cập nhật xong (tránh bấm hai lần liền vào cùng một câu)
       window.setTimeout(() => { submitting.current = false; }, 0);
       if (exam && settings?.exam_layout) {
@@ -457,7 +472,7 @@ export default function Play() {
         if (settings?.auto_next !== false && !timedOut) advanceTimer.current = window.setTimeout(go, q.explanation || ratio < 1 ? 7000 : homework ? 2200 : 1800);
       }
     },
-    [q, order, me, answered, curIndex, homework, exam, free, untimed, streak, settings, pin, paced, order.length, poll?.question_locked, retry, ratios, editing], // eslint-disable-line react-hooks/exhaustive-deps
+    [q, order, me, answered, curIndex, homework, exam, free, untimed, streak, settings, pin, paced, order.length, poll?.question_locked, retry, ratios, editing, sendRecord], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // Hết giờ -> tự nộp "không trả lời"
