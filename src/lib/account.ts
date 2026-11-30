@@ -260,7 +260,7 @@ export const adminApi = {
   setPlan: (username: string, plan: 'trial' | 'full') => adminCall<AccountRow>('adminSetPlan', { username, plan }),
   list: () => adminCall<AccountRow[]>('adminList'),
   /** Nơi lưu trữ của máy chủ tài khoản trên Google Drive */
-  storage: () => adminCall<{ folder_id: string; folder_name: string; folder_url: string; file_url: string; saved_at: string; error: string; used?: number; limit?: number; full?: boolean }>('adminStorage'),
+  storage: () => adminCall<{ folder_id: string; folder_name: string; folder_url: string; file_url: string; saved_at: string; error: string; used?: number; limit?: number; full?: boolean; owner_email?: string }>('adminStorage'),
   /** Tệp sao lưu toàn bộ tài khoản (để chuyển máy chủ sang Google Drive mới) */
   exportAccounts: () => adminCall<{ app: string; kind: string; version: string; saved_at: string; admin: unknown; accounts: { username: string; name?: string }[] }>('adminExport'),
   importAccounts: (data: unknown, overwrite: boolean) => adminCall<{ added: number; updated: number; kept: number; invalid: number }>('adminImport', { data, overwrite }),

@@ -11,7 +11,7 @@
  */
 
 var ADMIN_APP = 'QUICKPLAY-ACCOUNTS';
-var ADMIN_VERSION = '1.7.0';
+var ADMIN_VERSION = '1.7.1';
 /** Client ID (loại Web application) của dự án Google Cloud, dùng để kiểm tra token đăng nhập Gmail. Có thể đặt trong Script Properties (GOOGLE_CLIENT_ID). */
 var GOOGLE_CLIENT_ID = '';
 /** Giới hạn khi chưa mở đầy đủ: số bộ đề và số câu mỗi bộ. */
@@ -446,8 +446,10 @@ function restoreIfEmpty_() {
 /** Quản trị xem nơi lưu trữ: tên và link thư mục, link tệp sao lưu, lỗi ghi gần nhất (nếu có). */
 function actAdminStorage_() {
   var id = folderId_();
-  var out = { folder_id: id, folder_name: '', folder_url: '', file_url: '', saved_at: '', error: PropertiesService.getScriptProperties().getProperty('MIRROR_ERR') || '', used: 0, limit: 0, full: false };
+  var out = { folder_id: id, folder_name: '', folder_url: '', file_url: '', saved_at: '', error: PropertiesService.getScriptProperties().getProperty('MIRROR_ERR') || '', used: 0, limit: 0, full: false, owner_email: '' };
   try { out.used = DriveApp.getStorageUsed(); out.limit = DriveApp.getStorageLimit(); } catch (e) { /* bỏ qua */ }
+  // Hòm thư của tài khoản Google đã cài máy chủ này (chủ của "Drive của tôi"): dùng quyền Drive sẵn có, không xin thêm quyền
+  try { out.owner_email = DriveApp.getRootFolder().getOwner().getEmail(); } catch (e) { /* bỏ qua */ }
   out.full = /storage ?quota|quota (has been )?exceeded for (this )?user|out of (storage|space)|không đủ dung lượng|hết dung lượng/i.test(out.error) || (out.limit > 0 && out.used / out.limit >= 0.98);
   if (!id) return out;
   try {

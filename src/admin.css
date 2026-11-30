@@ -42,3 +42,7 @@
   .adm-table tr { margin-bottom: 10px; }
   .adm-table td { grid-template-columns: 140px minmax(0, 1fr); }
 }
+/* Trang quản trị: ghi chú nơi lưu dữ liệu tài khoản và hòm thư sở hữu máy chủ */
+.alert.owner-note { background: var(--primary-soft); color: var(--primary-ink); align-items: center; margin-bottom: 12px; }
+.alert.owner-note svg { flex: none; }
+.owner-mail { overflow-wrap: anywhere; }

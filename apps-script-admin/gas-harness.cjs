@@ -34,6 +34,7 @@ function createAdmin(opts = {}) {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ text: t, setMimeType() { return this; } }) },
     Logger: { log() {} },
     DriveApp: {
+      getRootFolder: () => ({ getOwner: () => ({ getEmail: () => opts.ownerEmail ?? 'quantri.thu@gmail.com' }) }),
       getFolderById: (id) => {
         if (!/^[\w-]{10,}$/.test(id) || id === 'KHONG_CO_THU_MUC') throw new Error('not found');
         if (!drive.has(id)) drive.set(id, new Map());

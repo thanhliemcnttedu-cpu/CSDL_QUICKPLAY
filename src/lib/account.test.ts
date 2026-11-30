@@ -333,4 +333,10 @@ describe('chuyển máy chủ tài khoản sang Google Drive mới bằng tệp 
     const list = moi.post({ action: 'adminList', admin_key: k2 }).data;
     expect(list.find((a: { username: string }) => a.username === '035091005725').email).toBe('lan@truong.vn');
   });
+
+  it('nơi lưu trữ: trả về hòm thư của tài khoản Google đã cài máy chủ, chỉ cho quản trị', () => {
+    const a = createAdmin();
+    expect(a.post({ action: 'adminStorage', admin_key: 'sai' }).ok).toBe(false);
+    expect(a.post({ action: 'adminStorage', admin_key: a.adminKey }).data.owner_email).toBe('quantri.thu@gmail.com');
+  });
 });

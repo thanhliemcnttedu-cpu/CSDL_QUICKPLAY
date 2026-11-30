@@ -1,7 +1,7 @@
 // Trang quản trị (dành cho tác giả): cấp, khóa, đặt lại mật khẩu và xóa tài khoản giáo viên.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Check, ChevronRight, Download, Eye, EyeOff, DatabaseBackup, FileSpreadsheet, FolderOpen, TriangleAlert, Upload, KeyRound, Lock, LockOpen, LogIn, LogOut, Mail, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Check, ChevronRight, Download, Eye, EyeOff, DatabaseBackup, FileSpreadsheet, FolderOpen, TriangleAlert, Upload, KeyRound, Lock, LockOpen, LogIn, LogOut, Mail, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus, Info } from 'lucide-react';
 import { DEFAULT_ADMIN_USER, adminApi, adminAuth, adminBootOk, adminEmail, adminSignedIn, adminUrl, adminUser, bootAdminPassword, markDefaultAdminPassword, setAdminUrl, usingDefaultAdminPassword, type AccountRow } from '../lib/account';
 import { Wordmark } from '../components/Logo';
 import { AppFooter } from '../components/AppFooter';
@@ -65,7 +65,7 @@ export default function Admin() {
   const [serverVer, setServerVer] = useState('');
   const outdated = !!serverVer && compareVersion(serverVer, ADMIN_SCRIPT_VERSION) < 0;
   const [afterLink, setAfterLink] = useState<null | { label: string; go: () => void }>(null);
-  const [store, setStore] = useState<null | { folder_id: string; folder_name: string; folder_url: string; file_url: string; saved_at: string; error: string; used?: number; limit?: number; full?: boolean }>(null); // đang dùng mật khẩu mặc định: nhắc đổi ngay
+  const [store, setStore] = useState<null | { folder_id: string; folder_name: string; folder_url: string; file_url: string; saved_at: string; error: string; used?: number; limit?: number; full?: boolean; owner_email?: string }>(null); // đang dùng mật khẩu mặc định: nhắc đổi ngay
   const [fg, setFg] = useState<null | { sentTo: string; code: string; next: string; again: string; err: string; busy: boolean }>(null);
   const envUrl = ((import.meta.env?.VITE_ADMIN_URL as string | undefined) || '').trim(); // đã đặt trên Vercel chưa
   const saveMail = async () => {
@@ -398,6 +398,18 @@ export default function Admin() {
           </div>
           <small className="muted">Máy chủ: {adminUrl().replace(/^https?:\/\//, '').slice(0, 44)}… <button type="button" className="btn sm ghost" onClick={async () => { if (await askConfirm('Bỏ địa chỉ máy chủ tài khoản khỏi trình duyệt này?')) { setAdminUrl(''); setUrl(''); setStep('server'); } }}>Đổi máy chủ</button></small>
         </form>
+      )}
+
+      {step === 'in' && store && (
+        <div className="alert owner-note" role="note">
+          <Info size={20} aria-hidden />
+          <div>
+            Dữ liệu tài khoản và quyền cấp chức năng cho người dùng được lưu bằng <b>tài khoản Google đã cài máy chủ Apps Script</b> này (không lưu trên GitHub hay Vercel).{' '}
+            {store.owner_email
+              ? <>Hòm thư sở hữu: <b className="owner-mail">{store.owner_email}</b></>
+              : <>Chưa đọc được hòm thư sở hữu: hãy cập nhật máy chủ tài khoản lên bản {ADMIN_SCRIPT_VERSION} (Trình cài đặt bên dưới).</>}
+          </div>
+        </div>
       )}
 
       {step === 'in' && store && (
