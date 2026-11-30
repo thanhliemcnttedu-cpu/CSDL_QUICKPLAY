@@ -95,7 +95,11 @@ async function checkForNewBuild() {
   try {
     const res = await fetch('/', { cache: 'no-store' });
     const theirs = entryOf(await res.text());
-    if (theirs && theirs !== mine) newer = true;
+    if (theirs && theirs !== mine) {
+      newer = true;
+      // Người đang đứng yên ở một trang (không chuyển trang) cũng biết có bản mới; màn đang bận thì không làm phiền
+      if (!busyRoute(location.hash)) banner('Quickplay đã có bản mới. Bấm Tải lại trang để cập nhật.', true);
+    }
   } catch { /* mất mạng: lần sau hỏi lại */ }
 }
 
