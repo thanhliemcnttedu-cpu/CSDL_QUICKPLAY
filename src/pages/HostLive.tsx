@@ -245,7 +245,7 @@ export default function HostLive() {
                 {link && (
                   <div className="row">
                     <button className="btn sm" onClick={() => navigator.clipboard.writeText(link).then(() => toast('Đã chép đường dẫn tham gia.', 'ok'))}><Copy size={16} /> Chép link tham gia</button>
-                    {loadSettings().backend === 'local' && <span className="small muted">Chế độ "Chỉ máy này": học sinh mở link ở tab khác của cùng trình duyệt.</span>}
+                    {loadSettings().backend === 'local' && <span className="alert warn small" style={{ flex: '1 1 260px' }}>Chế độ "Chỉ máy này": chỉ vào được bằng một thẻ (tab) khác của chính trình duyệt này. Máy khác, điện thoại hay trình duyệt khác sẽ báo không tìm thấy phòng, kể cả khi quét mã QR. Muốn cả lớp vào từ máy của các em, hãy kết nối Google Drive ở trang Cài đặt.</span>}
                   </div>
                 )}
               </div>

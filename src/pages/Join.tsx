@@ -13,9 +13,12 @@ import { AvatarBuilder } from '../components/AvatarBuilder';
 import { Palette, Shuffle } from 'lucide-react';
 import { fromB64Url } from '../lib/inApp';
 import { putBoot } from '../lib/bootCache';
+import { loadSettings } from '../lib/settings';
 import { Mascot } from '../components/Mascot';
 
 const BAD_PIN = 'Bạn chưa nhập đúng mã, hãy kiểm tra lại.';
+// Máy này chưa kết nối Google Drive: chỉ thấy được phòng mở trên chính trình duyệt này, nên mã đúng vẫn có thể không tìm thấy phòng
+const LOCAL_ONLY = 'Không tìm thấy phòng có mã này trên trình duyệt này. Nếu thầy cô đang mở phòng ở chế độ “Chỉ máy này” thì chỉ vào được bằng một thẻ (tab) khác của chính trình duyệt đang mở phòng. Muốn vào từ máy khác, điện thoại hoặc trình duyệt khác, thầy cô cần kết nối Google Drive ở trang Cài đặt rồi mở phòng lại.';
 
 export interface SavedPlayer { pin: string; player_id: string; name: string; avatar: string; class_name?: string }
 export const playerKey = (pin: string) => `quizzi.player.${pin}`;
@@ -196,7 +199,7 @@ export function Join() {
       } else if (/Không tìm thấy phòng/.test(msg)) {
         // mã đủ 6 số nhưng không có phòng nào dùng mã này: mở lại ô mã để em sửa
         setPinLocked(false);
-        setErr(BAD_PIN);
+        setErr(!s && loadSettings().backend !== 'drive' ? LOCAL_ONLY : BAD_PIN);
       } else setErr(msg);
       // lỗi tạm thời (mất mạng, máy chủ bận): giữ lại lượt chơi đã lưu để em bấm "Vào tiếp" lần nữa
       if (resume && !(e as { retryable?: boolean }).retryable) sessionStorage.removeItem(playerKey(pin));
