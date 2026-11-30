@@ -400,6 +400,7 @@ export default function Editor() {
         <ImportDialog
           mode={importing}
           defaults={{ subject: quiz.subject, lesson: quiz.title }}
+          existing={latest.current?.questions ?? quiz.questions}
           onClose={() => setImporting(null)}
           onQuestions={(list) => {
             setQs([...latest.current!.questions, ...list]);

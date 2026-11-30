@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileUp, Sparkles, Wand2, AlertTriangle, Trash2, ClipboardPaste, FileCheck2, CircleDot, ListChecks, Eye, TextCursorInput, ListOrdered, Link2, MessageSquareText, FileDown, ClipboardList, Square, Copy, ExternalLink } from 'lucide-react';
+import { FileUp, Sparkles, Wand2, AlertTriangle, Trash2, ClipboardPaste, FileCheck2, CircleDot, ListChecks, Eye, TextCursorInput, ListOrdered, Link2, MessageSquareText, FileDown, ClipboardList, Square, Copy, ExternalLink, FilePlus2, ImageIcon } from 'lucide-react';
 import type { Question, QuestionType, Quiz } from '../lib/types';
 import { extractText, hasImportedImages, parseQuestions, resolveImportedImages } from '../lib/importer';
+import { dropDuplicates, htmlToQuestions } from '../lib/htmlQuiz';
 import { buildWordTemplate, TEMPLATE_FILES, type TemplateKind } from '../lib/wordTemplate';
 import { formToQuestions, isGoogleFormUrl, isPublishedFormUrl } from '../lib/googleForm';
 import { compressImage, uploadFile } from '../lib/media';
@@ -13,7 +14,7 @@ import { api } from '../lib/api';
 import { COMPOSER_TYPES, newQuiz, SUBJECTS, TYPE_LABELS } from '../lib/factory';
 import { htmlToText } from '../lib/util';
 import { Modal, useToast } from './ui';
-import { pickFile } from './MediaTools';
+import { pickFiles } from './MediaTools';
 
 const ACCEPT = '.docx,.pdf,.pptx,.xlsx,.csv,.txt,.doc,.xls,.ppt,.html,.htm'; // .doc/.xls/.ppt: nhận để báo cách đổi sang kiểu mới, không âm thầm chặn
 const TYPE_ICON: Record<string, typeof CircleDot> = {
@@ -39,15 +40,20 @@ interface Props {
   defaults?: { subject?: string; lesson?: string };
   /** Vị trí trong danh mục cho bộ đề mới (mục đang chọn ở cây thư mục) */
   place?: Partial<Quiz>;
+  /** Các câu đã có trong bộ đề đang mở: câu nhập vào trùng với câu ở đây thì bỏ qua */
+  existing?: Question[];
 }
 
-export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, place }: Props) {
+/** dups: đề của các câu bị bỏ qua vì đã có trong đề (trùng câu hỏi, đáp án và dạng câu) */
+interface Result { questions: Question[]; warnings: string[]; dups: string[] }
+
+export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, place, existing }: Props) {
   const toast = useToast();
   const [source, setSource] = useState('');
   const [fileName, setFileName] = useState('');
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState('');
-  const [result, setResult] = useState<{ questions: Question[]; warnings: string[] } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
   const [way, setWay] = useState<Way>(mode === 'ai' ? 'generate' : 'exact');
   const [count, setCount] = useState(10);
   const [level, setLevel] = useState<Level>('thong_hieu');
@@ -75,7 +81,7 @@ export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, pla
     try {
       const qs = aiItemsToQuestions(extractJsonArray(web.answer), { subject: subject || undefined, lesson: lesson.trim() || undefined });
       if (!qs.length) throw new Error('Không thấy câu hỏi nào trong phần vừa dán.');
-      setResult({ questions: qs, warnings: qs.flatMap((q, i) => (q.needs_review ? [`Câu ${i + 1}: chưa xác định được đáp án đúng.`] : [])) });
+      setResult({ questions: qs, dups: [], warnings: qs.flatMap((q, i) => (q.needs_review ? [`Câu ${i + 1}: chưa xác định được đáp án đúng.`] : [])) });
     } catch {
       toast('Chưa đọc được câu trả lời. Trong Gemini, bấm nút sao chép ở góc khối mã JSON (không chép thiếu dấu [ ở đầu và ] ở cuối) rồi dán lại.', 'error');
     }
@@ -99,7 +105,7 @@ export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, pla
       const r = formToQuestions(await api.importGoogleForm(url));
       if (!r.questions.length) throw new Error('Form này không có câu hỏi nào nhập được.');
       if (!title && r.title) setTitle(r.title);
-      setResult({ questions: withMeta(r.questions), warnings: r.warnings });
+      setResult({ questions: withMeta(r.questions), warnings: r.warnings, dups: [] });
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -107,19 +113,74 @@ export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, pla
     }
   };
 
-  const loadFile = async () => {
-    const f = await pickFile(ACCEPT);
-    if (!f) return;
-    if (f.size > 30 * 1024 * 1024) return toast('Tệp lớn hơn 30 MB, hãy tách nhỏ tài liệu.', 'error');
-    setBusy('Đang đọc tệp…');
+  /**
+   * Nhận các câu vừa đọc được: bỏ câu trùng (với câu đã có trong đề, với các câu đã nhận trước đó và giữa các tệp với nhau)
+   * rồi hiện kết quả. `base` = kết quả đang có khi tải thêm tệp.
+   */
+  const accept = (qs: Question[], warnings: string[], base: Result | null = null) => {
+    const { kept, dropped } = dropDuplicates(qs, [...(existing ?? []), ...(base?.questions ?? [])]);
+    const questions = [...(base?.questions ?? []), ...kept];
+    if (!questions.length) {
+      toast(dropped.length ? `Cả ${dropped.length} câu đều đã có trong đề (trùng câu hỏi, đáp án và dạng câu) nên không nhập nữa.` : 'Không nhận ra câu hỏi nào.', dropped.length ? 'info' : 'error');
+      return false;
+    }
+    setResult({
+      questions,
+      warnings: [...(base?.warnings ?? []), ...warnings],
+      dups: [...(base?.dups ?? []), ...dropped.map((q) => htmlToText(q.stem.text).replace(/\s+/g, ' ').trim().slice(0, 110))],
+    });
+    if (dropped.length) toast(`Đã có ${dropped.length} câu trong đề nên không nhập nữa${kept.length ? `; nhận thêm ${kept.length} câu mới` : ''}.`, 'info');
+    return true;
+  };
+
+  /** Chọn một hoặc nhiều tệp. `append`: đang ở màn kết quả, tải thêm tệp vào danh sách đang có. */
+  const loadFiles = async (append = false) => {
+    const files = await pickFiles(ACCEPT);
+    if (!files.length) return;
+    const big = files.find((f) => f.size > 30 * 1024 * 1024);
+    if (big) return toast(`Tệp "${big.name}" lớn hơn 30 MB, hãy tách nhỏ tài liệu.`, 'error');
+    setBusy(files.length > 1 ? `Đang đọc ${files.length} tệp…` : 'Đang đọc tệp…');
     try {
-      const text = await extractText(f);
-      if (!text.trim()) throw new Error('Không tìm thấy chữ trong tệp (có thể là PDF dạng ảnh scan).');
-      setSource(text);
-      setFileName(f.name);
-      if (!title) setTitle(f.name.replace(/\.[^.]+$/, ''));
-      if (!lesson) setLesson(f.name.replace(/\.[^.]+$/, ''));
-      setResult(null);
+      const qs: Question[] = [];
+      const warns: string[] = [];
+      let firstTitle = '';
+      let fileSubject = '';
+      for (const f of files) {
+        const base = f.name.replace(/\.[^.]+$/, '');
+        try {
+          // Tệp HTML có cấu trúc (phiếu bài tập tương tác, trang Wayground): đọc thẳng ra câu hỏi, đủ đáp án và hình
+          const direct = /\.html?$/i.test(f.name) ? htmlToQuestions(await f.text()) : null;
+          if (!direct && files.length === 1 && !append) {
+            // Một tệp văn bản thường: đưa chữ vào ô để thầy cô xem, sửa rồi chọn cách bóc tách
+            const text = await extractText(f);
+            if (!text.trim()) throw new Error('Không tìm thấy chữ trong tệp (có thể là PDF dạng ảnh scan).');
+            setSource(text);
+            setFileName(f.name);
+            if (!title) setTitle(base);
+            if (!lesson) setLesson(base);
+            setResult(null);
+            return;
+          }
+          const r = direct ?? parseQuestions(await extractText(f), f.name);
+          if (!r.questions.length) {
+            warns.push(`${f.name}: không nhận ra câu hỏi nào.`);
+            continue;
+          }
+          firstTitle ||= direct?.title || base;
+          fileSubject ||= direct?.subject ?? '';
+          qs.push(...r.questions.map((q) => ({ ...q, subject: q.subject ?? (subject || undefined), lesson: q.lesson ?? (lesson.trim() || base) })));
+          warns.push(...r.warnings.map((w) => (files.length > 1 ? `${f.name}: ${w}` : w)));
+        } catch (e) {
+          if (files.length === 1) throw e;
+          warns.push(`${f.name}: ${(e as Error).message}`);
+        }
+      }
+      if (!qs.length) throw new Error(warns.join(' ') || 'Không nhận ra câu hỏi nào trong các tệp đã chọn.');
+      if (accept(qs, warns, append ? result : null) && !append) {
+        setFileName(files.length > 1 ? `${files.length} tệp` : files[0].name);
+        if (!title) setTitle(firstTitle);
+        if (!subject && fileSubject) setSubject(fileSubject);
+      }
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -136,7 +197,8 @@ export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, pla
     if (way === 'exact') {
       const r = parseQuestions(source, fileName);
       if (!r.questions.length) return toast('Không nhận ra câu hỏi nào. Hãy thử "Giữ nguyên – AI bóc tách".', 'error');
-      return setResult({ ...r, questions: withMeta(r.questions) });
+      accept(withMeta(r.questions), r.warnings);
+      return;
     }
     if (way === 'generate' && !types.length) return toast('Chọn ít nhất một dạng câu hỏi.', 'error');
     setBusy(way === 'generate' ? 'AI đang soạn câu hỏi…' : 'AI đang bóc tách đề…');
@@ -155,7 +217,7 @@ export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, pla
         ...(r.warning ? [r.warning] : []),
         ...qs.flatMap((q, i) => (q.needs_review ? [`Câu ${i + 1}: chưa xác định được đáp án đúng.`] : [])),
       ];
-      setResult({ questions: qs, warnings: notes });
+      setResult({ questions: qs, warnings: notes, dups: [] });
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -193,6 +255,13 @@ export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, pla
   const aiRunning = !!busy && !!abort.current;
 
   const review = result?.questions.filter((q) => q.needs_review).length ?? 0;
+  const oralCount = result?.questions.filter((q) => q.type === 'oral').length ?? 0;
+  const dropOral = () => {
+    if (!result) return;
+    const questions = result.questions.filter((q) => q.type !== 'oral');
+    toast(`Đã loại bỏ ${oralCount} câu trả lời miệng.`, 'ok');
+    setResult(questions.length ? { ...result, questions } : null);
+  };
   const byType = result ? COMPOSER_TYPES.map((t) => [t, result.questions.filter((q) => q.type === t).length] as const).filter(([, n]) => n) : [];
 
   return (
@@ -251,8 +320,9 @@ export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, pla
           ) : (
           <>
           <div className="row">
-            <button className="btn primary upload-doc" onClick={loadFile} disabled={!!busy}><FileUp size={18} /> <span>Tải tài liệu lên <span className="nowrap">(.docx, .pdf, .pptx, .xlsx, .csv, .html)</span></span></button>
+            <button className="btn primary upload-doc" onClick={() => loadFiles()} disabled={!!busy}><FileUp size={18} /> <span>Tải tài liệu lên <span className="nowrap">(.docx, .pdf, .pptx, .xlsx, .csv, .html)</span></span></button>
             {fileName && <span className="badge green">{fileName}</span>}
+            <small className="help" style={{ flexBasis: '100%' }}>Chọn được nhiều tệp cùng lúc. Tệp .html (phiếu bài tập tương tác, trang đã lưu của Wayground) được đọc thẳng thành câu hỏi kèm đáp án. Câu trùng nhau chỉ nhập một lần.</small>
           </div>
           <label className="field">
             <span><ClipboardPaste size={14} /> Hoặc dán nội dung tài liệu / đề vào đây</span>
@@ -353,6 +423,26 @@ export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, pla
               )}
             </div>
           </div>
+          {result.dups.length > 0 && (
+            <div className="alert warn">
+              <AlertTriangle size={20} />
+              <div>
+                Đã có <b>{result.dups.length}</b> câu trong đề (trùng cả câu hỏi, đáp án và dạng câu) nên <b>không nhập nữa</b>.
+                <details style={{ marginTop: 6 }}>
+                  <summary>Xem các câu bị bỏ qua ({result.dups.length})</summary>
+                  <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{result.dups.map((d, i) => <li key={i}>{d}</li>)}</ul>
+                </details>
+              </div>
+            </div>
+          )}
+          <div className="row">
+            <button type="button" className="btn" onClick={() => loadFiles(true)} disabled={!!busy}><FilePlus2 size={18} /> {busy || 'Tải thêm tệp'}</button>
+            {oralCount > 0 && (
+              <button type="button" className="btn" onClick={dropOral} disabled={!!busy} title="Bỏ khỏi danh sách mọi câu thuộc dạng Trả lời miệng">
+                <Trash2 size={18} /> Loại bỏ {oralCount} câu trả lời miệng
+              </button>
+            )}
+          </div>
           <ol className="stack" style={{ paddingLeft: 0, listStyle: 'none', margin: 0 }}>
             {result.questions.map((q, i) => (
               <li key={q.id} className="card tight" style={q.needs_review ? { background: 'var(--warn-bg)' } : undefined}>
@@ -361,6 +451,7 @@ export function ImportDialog({ mode, onClose, onDone, onQuestions, defaults, pla
                     <span className="qnum">{i + 1}</span>
                     <span className="badge purple">{TYPE_LABELS[q.type]}</span>
                     {q.needs_review && <span className="badge amber"><AlertTriangle size={12} /> Thiếu đáp án</span>}
+                    {(q.stem.image_url || q.options.some((o) => o.image_url)) && <span className="badge"><ImageIcon size={12} /> Có hình</span>}
                   </div>
                   <button className="btn icon sm danger" aria-label={`Bỏ câu ${i + 1}`} onClick={() => setResult({ ...result, questions: result.questions.filter((x) => x.id !== q.id) })}><Trash2 size={16} /></button>
                 </div>

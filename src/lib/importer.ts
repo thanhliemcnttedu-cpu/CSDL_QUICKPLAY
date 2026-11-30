@@ -42,7 +42,11 @@ export async function extractText(file: File): Promise<string> {
   if (ext === 'html' || ext === 'htm') {
     // Trang đã lưu từ Wayground/Quizizz: đọc đáp án đúng theo dấu tích; trang khác: đọc chữ thường
     const html = await file.text();
-    return /font-semibold"><div><p>/.test(html) ? waygroundHtmlToText(html) : htmlToMarkedText(html);
+    if (/font-semibold"><div><p>/.test(html)) return waygroundHtmlToText(html);
+    // Trang Wayground lưu về mà không có thẻ câu hỏi nào (lưu ở trang giới thiệu, hoặc chưa kéo hết trang): báo cách lưu đúng thay vì nhập chữ rác
+    if (/wayground\.com|quizizz\.com/i.test(html)) throw new Error('Tệp "' + file.name + '" là trang Wayground nhưng chưa có câu hỏi nào. Hãy mở bộ câu hỏi, kéo xuống cuối để mọi câu hiện đủ, rồi nhấn Ctrl + S để lưu lại trang.');
+    // Trang web khác: bỏ phần mã và kiểu dáng, chỉ đọc chữ
+    return htmlToMarkedText(html.replace(/<(style|script|head|noscript|svg)\b[\s\S]*?<\/\1>/gi, ''));
   }
   throw new Error('Định dạng chưa hỗ trợ. Hãy dùng .docx, .pdf, .pptx, .xlsx, .csv hoặc .txt.');
 }
@@ -84,6 +88,47 @@ export function docxHtmlToText(html: string): string {
 
 const dataUrlToBlob = async (url: string) => (await fetch(url)).blob();
 
+/** Dấu vân của một ảnh (FNV-1a trên chuỗi dữ liệu): hai ảnh giống hệt nhau cho cùng một dấu. */
+function fingerprint(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36) + '.' + s.length.toString(36);
+}
+// Dấu vân của ảnh đã tải lên (đường dẫn → dấu), để lần nhập sau nhận ra câu hỏi trùng có cùng hình
+const FP_KEY = 'quizzi.importImgFp';
+const readFp = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(FP_KEY) || '{}'); } catch { return {}; } };
+function rememberFp(url: string, fp: string) {
+  try {
+    const all = Object.entries({ ...readFp(), [url]: fp }).slice(-3000); // giữ 3000 ảnh gần nhất
+    localStorage.setItem(FP_KEY, JSON.stringify(Object.fromEntries(all)));
+  } catch { /* không lưu được thì lần sau chỉ so chữ */ }
+}
+const fpToId = new Map<string, string>();
+
+/** Ảnh nhúng sẵn trong tệp (data:image/…): giữ tạm, trả về đường dẫn tạm để gắn vào câu hỏi; lúc lưu mới tải lên kho. */
+export function registerImportedImage(src?: string | null): string | undefined {
+  if (!src || !/^data:image\//.test(src)) return undefined;
+  const fp = fingerprint(src);
+  let id = fpToId.get(fp);
+  if (!id) {
+    id = String(++imgSeq);
+    importedImages.set(id, src);
+    fpToId.set(fp, id);
+  }
+  return IMG_PREFIX + id;
+}
+
+/** Khóa so sánh ảnh khi tìm câu trùng: '' = không có ảnh, '?' = có ảnh nhưng không biết nội dung (ảnh tải lên từ máy khác). */
+export function imageKey(url?: string): string {
+  if (!url) return '';
+  if (url.startsWith(IMG_PREFIX)) {
+    const data = importedImages.get(url.slice(IMG_PREFIX.length));
+    return data ? fingerprint(data) : '?';
+  }
+  if (url.startsWith('data:')) return fingerprint(url);
+  return readFp()[url] ?? '?';
+}
+
 /** Thay các ảnh tạm (import-img:n) bằng URL sau khi tải lên. `upload` nhận ảnh và trả về URL. */
 export async function resolveImportedImages(questions: Question[], upload: (blob: Blob, name: string) => Promise<string>): Promise<Question[]> {
   const done = new Map<string, string>();
@@ -93,7 +138,10 @@ export async function resolveImportedImages(questions: Question[], upload: (blob
     if (!done.has(id)) {
       const data = importedImages.get(id);
       if (!data) return undefined;
-      done.set(id, await upload(await dataUrlToBlob(data), `anh-${id}.png`));
+      const ext = /^data:image\/svg/.test(data) ? 'svg' : /^data:image\/jpe?g/.test(data) ? 'jpg' : 'png';
+      const saved = await upload(await dataUrlToBlob(data), `anh-${id}.${ext}`);
+      rememberFp(saved, fingerprint(data));
+      done.set(id, saved);
     }
     return done.get(id);
   };
@@ -109,10 +157,12 @@ export async function resolveImportedImages(questions: Question[], upload: (blob
 export const hasImportedImages = (qs: Question[]) =>
   qs.some((q) => q.stem.image_url?.startsWith(IMG_PREFIX) || q.options.some((o) => o.image_url?.startsWith(IMG_PREFIX)));
 
-const decodeHtml = (s: string) => s
+export const decodeHtml = (s: string) => s
   .replace(/<br\s*\/?>/gi, ' ')
   .replace(/<[^>]*>/g, '')
   .replace(/&nbsp;/g, ' ')
+  .replace(/&#(\d+);/g, (_m, n: string) => String.fromCodePoint(Number(n)))
+  .replace(/&#x([0-9a-f]+);/gi, (_m, n: string) => String.fromCodePoint(parseInt(n, 16)))
   .replace(/&amp;/g, '&')
   .replace(/&lt;/g, '<')
   .replace(/&gt;/g, '>')

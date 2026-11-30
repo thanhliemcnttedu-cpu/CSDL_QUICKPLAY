@@ -29,25 +29,29 @@ export function useImageUpload() {
   return { upload, busy };
 }
 
-export function pickFile(accept: string): Promise<File | null> {
+export const pickFile = (accept: string): Promise<File | null> => pickFiles(accept, false).then((f) => f[0] ?? null);
+
+/** Chọn một hoặc nhiều tệp; hủy thì trả về mảng rỗng. */
+export function pickFiles(accept: string, multiple = true): Promise<File[]> {
   return new Promise((resolve) => {
     const i = document.createElement('input');
     i.type = 'file';
     i.accept = accept;
+    i.multiple = multiple;
     // Gắn ô chọn tệp vào trang (ẩn): ô không nằm trong trang có thể bị trình duyệt dọn mất trước khi người dùng chọn xong,
     // khi đó chọn tệp xong không có gì xảy ra.
     i.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
     i.tabIndex = -1;
     i.setAttribute('aria-hidden', 'true');
     let done = false;
-    const finish = (f: File | null) => {
+    const finish = (f: File[]) => {
       if (done) return;
       done = true;
       i.remove();
       resolve(f);
     };
-    i.addEventListener('change', () => finish(i.files?.[0] ?? null));
-    i.addEventListener('cancel', () => finish(null));
+    i.addEventListener('change', () => finish([...(i.files ?? [])]));
+    i.addEventListener('cancel', () => finish([]));
     document.body.appendChild(i);
     i.click();
   });
