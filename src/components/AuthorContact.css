@@ -19,3 +19,5 @@
 .app-contact { margin-left: 10px; padding: 4px 12px; border-radius: 999px; border: 1.5px solid #93c5fd; background: #eff6ff; color: #1d4ed8; font: inherit; font-weight: 700; cursor: pointer; }
 .app-contact:hover { background: #dbeafe; }
 .app-version { margin-top: 4px; font-size: 0.8rem; color: #64748b; font-weight: 600; }
+.app-footer a.app-help { display: inline-block; text-decoration: none; }
+.app-footer a.app-help:hover { text-decoration: none; }

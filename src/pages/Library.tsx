@@ -337,7 +337,7 @@ export default function Library() {
               {mine && !needle && current !== NONE && !onGrade && (
                 <div className="row" style={{ justifyContent: 'center' }}>
                   {!inNodeView && <button className="btn" onClick={addSample}>Thêm bộ đề mẫu</button>}
-                  {!inNodeView && <button className="btn" onClick={addDemoData} disabled={busy}><DatabaseZap size={18} /> Thêm dữ liệu mẫu (Tiếng Việt, Tiếng Anh)</button>}
+                  {!inNodeView && <button className="btn" style={{ whiteSpace: 'normal' }} onClick={addDemoData} disabled={busy}><DatabaseZap size={18} /> Thêm dữ liệu mẫu (Tiếng Việt, Tiếng Anh)</button>}
                   <button className="btn primary" onClick={create}><Plus size={18} /> {inNodeView ? 'Tạo bộ đề trong mục này' : 'Tạo bộ đề'}</button>
                 </div>
               )}

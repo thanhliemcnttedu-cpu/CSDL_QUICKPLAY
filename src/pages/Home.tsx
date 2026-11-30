@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Cloud, Mic, Sparkles, Shapes, MonitorSmartphone, FileText, ArrowRight, Gamepad2 } from 'lucide-react';
+import { Cloud, Mic, Sparkles, Shapes, MonitorSmartphone, FileText, ArrowRight, Gamepad2, CircleHelp } from 'lucide-react';
 import { Brand } from '../App';
 import { AppFooter } from '../components/AppFooter';
 import { JoinShare } from '../components/JoinShare';
@@ -28,6 +28,7 @@ export function Home() {
         <Brand />
         <TopbarClock full />
         <nav className="topnav">
+          <Link to="/huong-dan" className="btn ghost"><CircleHelp size={18} /> Hướng dẫn</Link>
           <Link to="/login" className="btn primary">Dành cho giáo viên <ArrowRight size={18} /></Link>
         </nav>
       </header>

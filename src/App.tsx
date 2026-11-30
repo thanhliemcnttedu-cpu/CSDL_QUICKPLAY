@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { PaperLiveNotice } from './components/PaperLiveNotice';
 import { HashRouter, NavLink, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, BarChart3, Settings as SettingsIcon, Cloud, HardDrive, ScanLine, LogOut, UserRound, Monitor, Tablet, Smartphone } from 'lucide-react';
+import { BookOpen, BarChart3, Settings as SettingsIcon, Cloud, HardDrive, ScanLine, LogOut, CircleHelp, UserRound, Monitor, Tablet, Smartphone } from 'lucide-react';
 import { LightboxProvider, Spinner, ToastProvider, askConfirm, useToast } from './components/ui';
 import { loadSettings } from './lib/settings';
 import { DriveFullBanner } from './components/BackupTools';
@@ -32,6 +32,7 @@ const Preview = lazy(() => import('./pages/Preview'));
 const Login = lazy(() => import('./pages/Login'));
 const Admin = lazy(() => import('./pages/Admin'));
 const DevicePreview = lazy(() => import('./pages/DevicePreview'));
+const Help = lazy(() => import('./pages/Help'));
 
 export function Brand() {
   return (
@@ -87,7 +88,7 @@ function AccountChip() {
   if (!acc) return null;
   return (
     <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-      <span className="badge blue" title={`Tài khoản: ${acc.username}`}><UserRound size={14} /> {acc.name}</span>
+      <span className="badge blue" title={`${acc.name} – tài khoản: ${acc.username}`}><UserRound size={14} /> {acc.name}</span>
       <button className="btn sm ghost" title="Đăng xuất" aria-label="Đăng xuất" onClick={async () => { if (await askConfirm('Đăng xuất khỏi trình duyệt này? Lần sau cần nhập lại tài khoản và mật khẩu.')) { logout(); nav('/login?chon=1', { replace: true }); } }}>
         <LogOut size={16} /> <span className="acc-out">Đăng xuất</span>
       </button>
@@ -127,6 +128,7 @@ function TeacherShell({ children }: { children: ReactNode }) {
           <NavLink to="/teacher/paper" aria-label="Dạy học trên lớp"><ScanLine size={18} /> <span className="nav-long">Dạy học trên lớp</span><span className="nav-short" aria-hidden>Trên lớp</span></NavLink>
           <NavLink to="/teacher/reports"><BarChart3 size={18} /> Báo cáo</NavLink>
           <NavLink to="/teacher/settings"><SettingsIcon size={18} /> Cài đặt</NavLink>
+          <NavLink to="/huong-dan" className="nav-help" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng"><CircleHelp size={18} /> <span className="nav-long">Hướng dẫn</span><span className="nav-short" aria-hidden>Trợ giúp</span></NavLink>
         </nav>
         <MusicButton scope="teacher" className="btn sm ghost topbar-music" />
         <AccountChip />
@@ -162,6 +164,7 @@ export function App() {
               <Route path="/teacher/preview/:id" element={<RequireTeacher><Preview /></RequireTeacher>} />
               <Route path="/login" element={<Login />} />
               <Route path="/devices" element={<DevicePreview />} />
+              <Route path="/huong-dan" element={<Help />} />
               <Route path="/teacher/login" element={<Login role="teacher" />} />
               <Route path="/admin" element={<Admin />} />
               <Route path="*" element={<Home />} />

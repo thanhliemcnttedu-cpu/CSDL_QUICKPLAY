@@ -1,0 +1,15 @@
+/* Trang Hướng dẫn sử dụng (/huong-dan) */
+.help-title { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.help-lead { max-width: 760px; margin: 0 0 18px; font-size: 1.05rem; }
+.help-full { display: flex; gap: 14px; align-items: center; text-decoration: none; color: var(--fg); margin-bottom: 18px; border-color: #9cc3ff; }
+.help-full > .btn { flex: none; pointer-events: none; }
+.help-full > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.help-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.help-card { display: flex; flex-direction: column; gap: 10px; }
+.help-card h2 { margin: 0; font-size: 1.2rem; }
+.help-card p { margin: 0; }
+.help-steps { margin: 0; padding: 0; list-style: none; counter-reset: hs; display: grid; gap: 8px; flex: 1; align-content: start; }
+.help-steps li { counter-increment: hs; display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; }
+.help-steps li::before { content: counter(hs); width: 26px; height: 26px; border-radius: 50%; background: var(--primary-soft); color: var(--primary-ink); font-weight: 800; font-size: 0.85rem; display: grid; place-items: center; }
+.help-card > .btn { justify-content: center; flex-wrap: wrap; text-align: center; }
+.help-pages { font-weight: 600; opacity: 0.85; font-size: 0.85em; }
