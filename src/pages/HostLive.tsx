@@ -160,7 +160,19 @@ export default function HostLive() {
   const act = async (op: HostOp, player_id?: string, extra?: { q_index?: number; correct?: boolean; points?: number; coins?: number }) => {
     setBusy(true);
     try {
-      setS(await api.hostAction(pin, op, player_id, extra));
+      // Cả lớp đang nộp đáp án cùng lúc: máy chủ có thể báo bận hoặc rớt kết nối → tự thử lại, thầy cô không phải bấm lại
+      for (let t = 0; ; t++) {
+        try {
+          setS(await api.hostAction(pin, op, player_id, extra));
+          if (t) toast('Đã thực hiện xong.', 'ok');
+          break;
+        } catch (e) {
+          const wait = [1500, 3000, 5000, 8000][t];
+          if (!(e as { retryable?: boolean }).retryable || !wait) throw e;
+          if (!t) toast('Máy chủ đang bận vì nhiều em nộp cùng lúc. Phần mềm đang tự thử lại, thầy cô chờ một chút…', 'info');
+          await new Promise((ok) => setTimeout(ok, wait));
+        }
+      }
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {

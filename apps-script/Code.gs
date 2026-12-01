@@ -18,7 +18,7 @@
 // HẰNG SỐ CẤU HÌNH
 // ============================================================================
 var APP_NAME = 'Quickplay';
-var APP_VERSION = '1.6.5';
+var APP_VERSION = '1.6.6';
 // Nơi phát hành mã mới để Apps Script TỰ CẬP NHẬT (xem phần TỰ CẬP NHẬT ở cuối tệp).
 // Chỉ đổi được bằng Thuộc tính tập lệnh UPDATE_BASE trong trình soạn thảo (chủ dự án), không đổi được từ bên ngoài.
 var UPDATE_BASE_DEFAULT = 'https://quickplay-delta.vercel.app/apps-script/';
@@ -36,8 +36,10 @@ var SESSION_INDEX_FILE = '_index.json';
 var CACHE_TTL_S = 21600;          // 6 giờ — mức tối đa của CacheService
 var CHUNK_CHARS = 30000;          // 30.000 ký tự ≤ ~90KB kể cả chữ có dấu (≤ 3 byte/ký tự)
 var MAX_CHUNKS = 60;              // ~1,8 triệu ký tự; vượt quá thì chỉ dùng tệp Drive
-var PERSIST_INTERVAL_MS = 10000;  // ghi xuống Drive tối đa mỗi 10 giây
-var SEEN_THROTTLE_MS = 15000;     // chỉ cập nhật last_seen nếu đã > 15 giây
+var PERSIST_INTERVAL_MS = 10000;  // ghi xuống Drive tối đa mỗi 10 giây (phiên lớn thì thưa hơn, xem persistInterval_)
+var SEEN_THROTTLE_MS = 15000;     // phòng chờ: chỉ cập nhật last_seen nếu đã > 15 giây
+var SEEN_PLAYING_MS = 120000;     // đang làm bài: last_seen chỉ để tham khảo (danh sách phòng chờ mới cần), 2 phút ghi một lần
+var HOST_LOCK_WAIT_MS = 25000;    // lệnh của giáo viên (tạm dừng, kết thúc…) được chờ khóa lâu hơn để không bị học sinh chen mất lượt
 var LOBBY_HIDE_MS = 60000;        // phòng chờ: ẩn người im lặng > 60 giây
 var LOCK_WAIT_MS = 10000;
 
@@ -1137,7 +1139,7 @@ function actHostAction_(req) {
 
     saveSession_(s, true);
     return s;
-  });
+  }, HOST_LOCK_WAIT_MS);
 }
 
 /**
@@ -1443,7 +1445,9 @@ function actPoll_(req) {
   var p = pid ? findPlayer_(s, pid) : null;
 
   var needHomework = homeworkNeedsUpdate_(s, now);
-  var needSeen = !!(p && !p.kicked && now - (p.last_seen || 0) > SEEN_THROTTLE_MS);
+  // 1.6.6: chỉ phòng chờ mới cần biết em nào còn mở trang (để ẩn bạn đã thoát). Khi đang làm bài, mỗi lần ghi last_seen
+  // phải giữ khóa và ghi lại cả phiên, chen với lượt nộp đáp án của cả lớp → ghi thưa hẳn đi.
+  var needSeen = !!(p && !p.kicked && now - (p.last_seen || 0) > (s.state === 'LOBBY_WAITING' ? SEEN_THROTTLE_MS : SEEN_PLAYING_MS));
 
   if (needHomework || needSeen) {
     // Ghi có điều tiết: nếu không lấy được khóa nhanh thì bỏ qua lần cập nhật last_seen này
@@ -1976,26 +1980,35 @@ function saveSession_(s, force) {
   var now = Date.now();
   var stateChanged = !meta || meta.st !== s.state;
 
-  if (force || stateChanged || !cachedOk || now - (meta.t || 0) >= PERSIST_INTERVAL_MS) {
+  if (force || stateChanged || !cachedOk || now - (meta.t || 0) >= persistInterval_(str.length)) {
     writeText_(folder_('sessions'), pin + '.json', str);
-    putPersistMeta_(pin, { t: now, d: 0, st: s.state });
+    putPersistMeta_(pin, { t: now, d: 0, st: s.state, n: str.length });
     if (stateChanged) upsertSessionIndex_(s);
   } else {
-    putPersistMeta_(pin, { t: meta.t, d: 1, st: s.state });
+    putPersistMeta_(pin, { t: meta.t, d: 1, st: s.state, n: str.length });
   }
+}
+
+/**
+ * 1.6.6: khoảng cách giữa hai lần ghi phiên xuống Drive, theo độ lớn của phiên.
+ * Ghi Drive diễn ra khi đang giữ khóa và càng chậm khi phiên càng lớn (lớp đông × đề nhiều câu): ghi 10 giây một lần
+ * thì các lượt nộp đáp án phải xếp hàng sau nó và bị báo "Máy chủ đang bận". Bộ nhớ đệm vẫn giữ bản mới nhất suốt 6 giờ.
+ */
+function persistInterval_(chars) {
+  return chars > 400000 ? 60000 : chars > 150000 ? 30000 : PERSIST_INTERVAL_MS;
 }
 
 /** Ghi bù xuống Drive nếu phiên có thay đổi chưa lưu và đã quá 10 giây (không chặn lâu). */
 function flushIfDirty_(pin) {
   var meta = getPersistMeta_(pin);
-  if (!meta || !meta.d || Date.now() - (meta.t || 0) < PERSIST_INTERVAL_MS) return;
+  if (!meta || !meta.d || Date.now() - (meta.t || 0) < persistInterval_(meta.n || 0)) return;
   withLockTry_(function () {
     var m2 = getPersistMeta_(pin);
     if (!m2 || !m2.d) return null;
     var str = cacheGetBig_('S_' + pin);
     if (!str) return null;
     writeText_(folder_('sessions'), pin + '.json', str);
-    putPersistMeta_(pin, { t: Date.now(), d: 0, st: m2.st });
+    putPersistMeta_(pin, { t: Date.now(), d: 0, st: m2.st, n: str.length });
     return null;
   }, 1500);
 }
@@ -2966,11 +2979,11 @@ function logRequest_(action, started, ok, err) {
   } catch (e) { /* bỏ qua */ }
 }
 
-/** Chạy hàm trong khóa toàn script; báo lỗi thân thiện nếu chờ quá 10 giây. */
-function withLock_(fn) {
+/** Chạy hàm trong khóa toàn script; báo lỗi thân thiện nếu chờ quá 10 giây (waitMs: chờ lâu hơn cho lệnh của giáo viên). */
+function withLock_(fn, waitMs) {
   var lock = LockService.getScriptLock();
   try {
-    lock.waitLock(LOCK_WAIT_MS);
+    lock.waitLock(waitMs || LOCK_WAIT_MS);
   } catch (e) {
     throw userError_('Máy chủ đang bận (nhiều người gửi cùng lúc). Vui lòng thử lại sau vài giây.');
   }
