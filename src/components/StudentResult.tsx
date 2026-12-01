@@ -193,8 +193,8 @@ export function StudentResult(p: Props) {
             <div className="bad"><b>{r.wrong}</b><span>câu sai</span></div>
             <div><b>{p.score.toLocaleString('vi-VN')}</b><span>điểm</span></div>
             <div><b>{p.coins}</b><span>điểm thưởng</span></div>
-            {p.rank > 0 && <div><b>{p.rank}/{p.players}</b><span>{p.final ? 'xếp hạng' : 'hạng tạm thời'}</span></div>}
-            {!!p.durationMs && <div style={{ gridColumn: '1 / -1' }}><b style={{ fontSize: '1.25rem' }}>{formatDuration(p.durationMs)}</b><span>thời gian làm cả bài</span></div>}
+            {p.rank > 0 && <div className="rank"><b>{p.rank}/{p.players}</b><span>{p.final ? 'xếp hạng' : 'hạng tạm thời'}</span></div>}
+            {!!p.durationMs && <div style={{ gridColumn: '1 / -1' }}><b style={{ fontSize: 'clamp(1.4rem, 1.1rem + 1vw, 2rem)' }}>{formatDuration(p.durationMs)}</b><span>thời gian làm cả bài</span></div>}
           </div>
           <p className="muted small" style={{ margin: 0 }}>
             Tổng {r.total} câu: đúng hoàn toàn <b>{r.pct_full}%</b>, đúng một phần <b>{r.pct_partial}%</b>, đạt <b>{r.pct}%</b> số điểm.

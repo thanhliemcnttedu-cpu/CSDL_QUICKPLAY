@@ -106,3 +106,33 @@
   .exam-nums b { font-size: 1.8rem; }
 }
 @media (prefers-reduced-motion: reduce) { .er-icon, .er-score { animation: none; } }
+
+/* ---------- Màn kết quả của học sinh: số câu đúng / sai, điểm và xếp hạng TO, RÕ (trước đây bó trong 560px, số 1,5rem) ---------- */
+.result-wrap { max-width: min(860px, 100%); }
+.result-wrap > h1 { font-size: clamp(1.8rem, 1.2rem + 2vw, 3rem); text-align: center; }
+.sr { gap: clamp(14px, 2vh, 22px); }
+.sr-head h2 { font-size: clamp(1.4rem, 1.1rem + 1vw, 2.1rem); }
+.sr-head .muted { font-size: clamp(1rem, 0.9rem + 0.3vw, 1.2rem); }
+.sr-level { font-size: clamp(1.4rem, 1.1rem + 1vw, 2.1rem); padding: 10px 28px; }
+.sr-grid { gap: clamp(8px, 1.2vw, 14px); }
+.sr-grid > div { padding: clamp(12px, 1.8vw, 20px) 8px; border-radius: 20px; border: 2px solid transparent; gap: 2px; }
+.sr-grid b { font-size: clamp(1.9rem, 1.2rem + 2.6vw, 3.4rem); line-height: 1.1; font-weight: 900; font-family: var(--font-head); white-space: nowrap; }
+.sr-grid span { font-size: clamp(0.95rem, 0.85rem + 0.5vw, 1.25rem); font-weight: 700; color: var(--fg); }
+.sr-grid .ok { background: #ecfbf2; border-color: #86d9a8; }
+.sr-grid .part { background: #fff7e8; border-color: #f5c56b; }
+.sr-grid .bad { background: #fff1f1; border-color: #ef9a9a; }
+.sr-grid .rank { background: var(--primary-soft); border-color: #9cc3ff; }
+.sr-grid .rank b { color: var(--primary-ink); }
+.sr > p.small { font-size: clamp(0.95rem, 0.9rem + 0.3vw, 1.15rem); }
+/* Bảng xếp hạng ngay dưới phiếu kết quả */
+.result-wrap > b { font-size: clamp(1.1rem, 1rem + 0.5vw, 1.5rem); }
+.result-wrap .lb-row { grid-template-columns: 52px 44px 1fr auto; padding: 12px 16px; font-size: clamp(1.05rem, 0.95rem + 0.5vw, 1.4rem); }
+.result-wrap .lb-row .rank { font-size: clamp(1.5rem, 1.2rem + 1vw, 2.1rem); }
+.result-wrap .lb-row.me { box-shadow: 0 0 0 3px #bcd5ff; border-color: var(--primary); }
+.result-wrap .lb-row .bar { height: 8px; }
+@media (max-width: 480px) {
+  .sr-grid b { font-size: 1.55rem; letter-spacing: -0.02em; }
+  .sr-grid span { font-size: 0.9rem; }
+  .sr-grid > div { padding: 12px 4px; }
+  .result-wrap .lb-row { grid-template-columns: 40px 36px 1fr auto; padding: 10px 12px; }
+}
