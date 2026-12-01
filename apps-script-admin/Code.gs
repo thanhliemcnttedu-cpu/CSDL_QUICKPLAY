@@ -11,7 +11,7 @@
  */
 
 var ADMIN_APP = 'QUICKPLAY-ACCOUNTS';
-var ADMIN_VERSION = '1.7.1';
+var ADMIN_VERSION = '1.8.0';
 /** Client ID (loại Web application) của dự án Google Cloud, dùng để kiểm tra token đăng nhập Gmail. Có thể đặt trong Script Properties (GOOGLE_CLIENT_ID). */
 var GOOGLE_CLIENT_ID = '';
 /** Giới hạn khi chưa mở đầy đủ: số bộ đề và số câu mỗi bộ. */
@@ -71,6 +71,9 @@ function doPost(e) {
       adminDelete: admin_(actAdminDelete_),
       adminViewPassword: admin_(actAdminViewPassword_),
       adminExport: admin_(actAdminExport_),
+      pinRegister: actPinRegister_,
+      pinRelease: actPinRelease_,
+      pinLookup: actPinLookup_,
       googleLogin: actGoogleLogin_,
       planInfo: actPlanInfo_,
       adminSetPlan: admin_(actAdminSetPlan_),
@@ -343,6 +346,75 @@ function actForgotFinish_(req) {
     delete acc.vault;      // két được mã hóa bằng mật khẩu cũ nên không còn mở được; giáo viên kết nối lại kho của mình một lần
     save_(acc);
     return { changed: true, mailed: mailNewPassword_(acc, next) };
+  });
+}
+
+// ---------------------------------------------------------------- sổ mã PIN
+// Mỗi giáo viên có máy chủ Apps Script riêng, nên mã PIN 6 số tự nó không cho biết phòng nằm ở máy chủ nào.
+// Khi mở phòng, trình duyệt của giáo viên ghi vào sổ này: mã PIN → mã triển khai Apps Script của giáo viên đó.
+// Học sinh nhập mã PIN ở trang chủ: trang hỏi sổ, nhận lại địa chỉ máy chủ rồi vào phòng như khi bấm link.
+// Sổ KHÔNG chứa câu hỏi, bài làm hay tên học sinh. Hai giáo viên có thể trùng mã PIN (mỗi máy chủ tự sinh mã)
+// nên một mã giữ được nhiều dòng; trình duyệt của học sinh thử lần lượt, dòng mới nhất trước.
+var PIN_DEFAULT_HOURS = 12;   // phòng học trực tiếp
+var PIN_MAX_DAYS = 45;        // bài về nhà, bài kiểm tra có hạn nộp dài ngày
+var PIN_MAX_PER_CODE = 5;
+function pinRows_(pin) {
+  var raw = PropertiesService.getScriptProperties().getProperty('PIN_' + pin);
+  if (!raw) return [];
+  var now = Date.now();
+  try { return JSON.parse(raw).filter(function (r) { return r && r.ref && r.exp > now; }); } catch (e) { return []; }
+}
+function savePinRows_(pin, rows) {
+  var props = PropertiesService.getScriptProperties();
+  if (rows.length) props.setProperty('PIN_' + pin, JSON.stringify(rows));
+  else props.deleteProperty('PIN_' + pin);
+}
+function checkPin_(pin) {
+  pin = String(pin || '');
+  if (!/^\d{6}$/.test(pin)) throw err_('Mã PIN phải gồm 6 chữ số.');
+  return pin;
+}
+/** Giáo viên (đang đăng nhập) ghi mã PIN của phòng vừa mở. Gọi lại cùng mã thì gia hạn. */
+function actPinRegister_(req) {
+  var acc = session_(req);
+  var pin = checkPin_(req.pin);
+  var ref = String(req.ref || '');
+  if (!/^[\w-]{20,200}$/.test(ref)) throw err_('Địa chỉ máy chủ của giáo viên chưa đúng.');
+  var hours = Number(req.hours) > 0 ? Math.min(Number(req.hours), PIN_MAX_DAYS * 24) : PIN_DEFAULT_HOURS;
+  return lock_(function () {
+    var rows = pinRows_(pin).filter(function (r) { return r.u !== acc.username; });
+    rows.unshift({ u: acc.username, ref: ref, exp: Date.now() + hours * 3600000 });
+    savePinRows_(pin, rows.slice(0, PIN_MAX_PER_CODE));
+    sweepPins_();
+    return { pin: pin, hours: hours };
+  });
+}
+/** Giáo viên kết thúc phòng: bỏ mã khỏi sổ. */
+function actPinRelease_(req) {
+  var acc = session_(req);
+  var pin = checkPin_(req.pin);
+  return lock_(function () {
+    savePinRows_(pin, pinRows_(pin).filter(function (r) { return r.u !== acc.username; }));
+    return { pin: pin };
+  });
+}
+/** Ai cũng gọi được (học sinh không có tài khoản): tra mã PIN ra máy chủ của giáo viên. Chỉ đọc, không khóa. */
+function actPinLookup_(req) {
+  var pin = checkPin_(req.pin);
+  return { pin: pin, refs: pinRows_(pin).map(function (r) { return r.ref; }) };
+}
+/** Dọn các mã đã hết hạn, mỗi giờ nhiều nhất một lần (để sổ không đầy dần). */
+function sweepPins_() {
+  var props = PropertiesService.getScriptProperties();
+  var now = Date.now();
+  if (now - Number(props.getProperty('PIN_SWEEP_AT') || 0) < 3600000) return;
+  props.setProperty('PIN_SWEEP_AT', String(now));
+  var all = props.getProperties();
+  Object.keys(all).forEach(function (k) {
+    if (!/^PIN_\d{6}$/.test(k)) return;
+    var live = [];
+    try { live = JSON.parse(all[k]).filter(function (r) { return r && r.exp > now; }); } catch (e) { /* bản ghi hỏng: xóa */ }
+    if (!live.length) props.deleteProperty(k);
   });
 }
 

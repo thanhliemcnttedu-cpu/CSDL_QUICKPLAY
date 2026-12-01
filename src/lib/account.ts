@@ -160,6 +160,33 @@ export const forgotStart = (username: string) => call<{ sent: boolean; email: st
 export const forgotFinish = (username: string, code: string, newPassword: string) =>
   call<{ changed: boolean }>('forgotFinish', { username: username.trim().toLowerCase(), code, new_password: newPassword });
 
+// ---------- sổ mã PIN (để học sinh vào phòng chỉ bằng mã PIN 6 số, không cần link) ----------
+/** Giáo viên vừa mở phòng: ghi mã PIN → máy chủ Apps Script của mình. Trả về false nếu chưa ghi được (máy chủ tài khoản bản cũ, mất mạng…). */
+export async function registerPin(pin: string, ref: string, hours?: number): Promise<boolean> {
+  const a = currentAccount();
+  if (!a || !adminUrl()) return false;
+  try {
+    await call('pinRegister', { username: a.username, token: a.token, pin, ref, hours });
+    return true;
+  } catch {
+    return false;
+  }
+}
+export function releasePin(pin: string): void {
+  const a = currentAccount();
+  if (a && adminUrl()) call('pinRelease', { username: a.username, token: a.token, pin }).catch(() => {});
+}
+/** Học sinh nhập mã PIN: tra ra máy chủ của giáo viên (có thể nhiều hơn một nếu hai giáo viên trùng mã). Không tra được thì trả về mảng rỗng. */
+export async function lookupPin(pin: string): Promise<string[]> {
+  if (!adminUrl()) return [];
+  try {
+    const r = await call<{ refs: string[] }>('pinLookup', { pin });
+    return Array.isArray(r.refs) ? r.refs.filter((x) => /^[\w-]{20,200}$/.test(x)) : [];
+  } catch {
+    return [];
+  }
+}
+
 // ---------- quản trị ----------
 export const getAdminKey = () => sessionStorage.getItem(ADMIN_KEY) || '';
 export const setAdminKey = (k: string) => (k ? sessionStorage.setItem(ADMIN_KEY, k) : sessionStorage.removeItem(ADMIN_KEY));

@@ -14,10 +14,13 @@ import { Palette, Shuffle } from 'lucide-react';
 import { fromB64Url } from '../lib/inApp';
 import { putBoot } from '../lib/bootCache';
 import { loadSettings } from '../lib/settings';
+import { accountRequired, lookupPin } from '../lib/account';
 import { Mascot } from '../components/Mascot';
 
 const BAD_PIN = 'Bạn chưa nhập đúng mã, hãy kiểm tra lại.';
 // Máy này chưa kết nối Google Drive: chỉ thấy được phòng mở trên chính trình duyệt này, nên mã đúng vẫn có thể không tìm thấy phòng
+// Hệ thống có sổ mã PIN nhưng không tra ra phòng: mã sai, phòng đã đóng, hoặc thầy cô mở phòng trước khi có sổ
+const PIN_UNKNOWN = 'Không tìm thấy phòng có mã này. Em kiểm tra lại mã PIN; nếu vẫn chưa vào được, hãy bấm link hoặc quét mã QR thầy cô gửi.';
 const LOCAL_ONLY = 'Không tìm thấy phòng có mã này trên trình duyệt này. Nếu thầy cô đang mở phòng ở chế độ “Chỉ máy này” thì chỉ vào được bằng một thẻ (tab) khác của chính trình duyệt đang mở phòng. Muốn vào từ máy khác, điện thoại hoặc trình duyệt khác, thầy cô cần kết nối Google Drive ở trang Cài đặt rồi mở phòng lại.';
 
 export interface SavedPlayer { pin: string; player_id: string; name: string; avatar: string; class_name?: string }
@@ -42,9 +45,24 @@ export function loadPlayer(pin: string): SavedPlayer | null {
 }
 
 export function Join() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const nav = useNavigate();
   const [pin, setPin] = useState(params.get('pin') ?? '');
+  const s = params.get('s'); // máy chủ Apps Script của thầy cô, đi kèm link tham gia
+  // Em chỉ nhập mã PIN (không bấm link): hỏi sổ mã PIN xem phòng nằm ở máy chủ của thầy cô nào,
+  // rồi gắn vào đường dẫn như khi bấm link. Mỗi mã chỉ hỏi một lần.
+  const book = useRef<{ pin: string; refs: Promise<string[]> } | null>(null);
+  const resolvePin = (p: string, again = false) => {
+    if (again || book.current?.pin !== p) book.current = { pin: p, refs: lookupPin(p) };
+    return book.current.refs;
+  };
+  const attach = (ref: string) => setParams((old) => { const n = new URLSearchParams(old); n.set('pin', pin); n.set('s', ref); return n; }, { replace: true });
+  useEffect(() => {
+    if (s || !/^\d{6}$/.test(pin)) return;
+    let live = true;
+    resolvePin(pin).then((l) => { if (live && l.length) attach(l[0]); });
+    return () => { live = false; };
+  }, [pin, s]); // eslint-disable-line react-hooks/exhaustive-deps
   // Mã PIN đã có sẵn (gõ ở trang chủ, mở từ link hoặc quét mã QR): không bắt em nhập lại, chỉ còn điền tên và lớp
   const [pinLocked, setPinLocked] = useState(/^\d{6}$/.test(params.get('pin') ?? ''));
   const [name, setName] = useState(() => localStorage.getItem('quizzi.lastName') ?? '');
@@ -90,7 +108,7 @@ export function Join() {
       setExam(isExam);
     }).catch(() => {});
     return () => { live = false; };
-  }, [pin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pin, s]); // eslint-disable-line react-hooks/exhaustive-deps
   // Bài kiểm tra: em gõ mã số học sinh → phần mềm tra danh sách lớp, tự điền họ tên và lớp để em kiểm tra lại trước khi vào
   const [who, setWho] = useState<{ name: string; class_name: string; done: boolean } | null>(null);
   const [whoMiss, setWhoMiss] = useState('');
@@ -138,11 +156,9 @@ export function Join() {
       live = false;
       window.clearTimeout(t);
     };
-  }, [exam, pin, code, noLookup]);
+  }, [exam, pin, code, noLookup, s]);
   const nameRef = useRef<HTMLInputElement>(null);
   const again = params.get('again') === '1'; // em vừa bấm "Làm lại bài này": chính em đó làm lại nên không cần hỏi
-  const s = params.get('s');
-  const suffix = s ? `?s=${encodeURIComponent(s)}` : '';
   const saved = /^\d{6}$/.test(pin) ? loadPlayer(pin) : null;
 
   useEffect(() => {
@@ -165,18 +181,41 @@ export function Join() {
     try {
       // Cả lớp bấm "Vào" cùng lúc: máy chủ có thể báo bận → tự thử lại vài lần thay vì bắt em bấm lại.
       // Chỉ thử lại khi chắc máy chủ chưa ghi gì (báo bận), hoặc bài kiểm tra (vào lại bằng cùng mã số là an toàn).
-      let r: Awaited<ReturnType<typeof api.joinSession>>;
-      for (let t = 0; ; t++) {
-        try {
-          r = await api.joinSession(pin, resume?.name ?? name.trim(), resume?.avatar ?? avatar, resume?.player_id, resume?.class_name ?? cls.trim(), reuse, resume ? undefined : code.trim());
-          break;
-        } catch (e) {
-          const wait = [1500, 3000, 5000, 8000][t];
-          const again = (e as { retryable?: boolean }).retryable && (exam || /bận/.test((e as Error).message));
-          if (!again || !wait) throw e;
-          setWaitMsg(`Nhiều bạn đang vào cùng lúc. Em chờ một chút, máy đang tự vào lại cho em (lần ${t + 2})…`);
-          await new Promise((ok) => setTimeout(ok, wait));
+      const tryJoin = async () => {
+        for (let t = 0; ; t++) {
+          try {
+            return await api.joinSession(pin, resume?.name ?? name.trim(), resume?.avatar ?? avatar, resume?.player_id, resume?.class_name ?? cls.trim(), reuse, resume ? undefined : code.trim());
+          } catch (e) {
+            const wait = [1500, 3000, 5000, 8000][t];
+            const again = (e as { retryable?: boolean }).retryable && (exam || /bận/.test((e as Error).message));
+            if (!again || !wait) throw e;
+            setWaitMsg(`Nhiều bạn đang vào cùng lúc. Em chờ một chút, máy đang tự vào lại cho em (lần ${t + 2})…`);
+            await new Promise((ok) => setTimeout(ok, wait));
+          }
         }
+      };
+      // Đổi sang máy chủ của một thầy cô khác rồi chờ đường dẫn cập nhật xong (lệnh gọi máy chủ đọc "s=" trên đường dẫn)
+      const use = async (r: string) => { ref = r; attach(r); await new Promise((ok) => setTimeout(ok, 0)); };
+      let ref = s;
+      if (!ref) {
+        // chưa biết phòng ở máy chủ nào (em vừa gõ xong mã, hoặc lần hỏi trước chưa có phòng): hỏi sổ mã PIN
+        const found = await resolvePin(pin, true);
+        if (found.length) await use(found[0]);
+      }
+      let r: Awaited<ReturnType<typeof api.joinSession>>;
+      try {
+        r = await tryJoin();
+      } catch (e) {
+        if (!/Không tìm thấy phòng/.test((e as Error).message)) throw e;
+        // Mã PIN này có ở máy chủ của thầy cô khác (hai thầy cô trùng mã, hoặc em vừa đổi sang mã của phòng khác): thử lần lượt
+        const others = (await resolvePin(pin, !!s)).filter((x) => x !== ref);
+        let got: typeof r | undefined;
+        for (const o of others) {
+          await use(o);
+          try { got = await tryJoin(); break; } catch (e2) { if (!/Không tìm thấy phòng/.test((e2 as Error).message)) throw e2; }
+        }
+        if (!got) throw e;
+        r = got;
       }
       setWaitMsg('');
       if (r.boot) putBoot(pin, r.player_id, r.boot); // đề + tiến độ đi kèm: màn làm bài hiện ngay
@@ -187,7 +226,7 @@ export function Join() {
       localStorage.setItem('quizzi.lastAvatar', sp.avatar);
       sfx.join();
       enterFullscreen(); // bấm Tham gia là một thao tác của người dùng nên trình duyệt cho phép phóng to toàn màn hình
-      nav(`/play/${pin}${suffix}`);
+      nav(`/play/${pin}${ref ? `?s=${encodeURIComponent(ref)}` : ''}`);
     } catch (e) {
       setWaitMsg('');
       const msg = (e as Error).message;
@@ -199,7 +238,7 @@ export function Join() {
       } else if (/Không tìm thấy phòng/.test(msg)) {
         // mã đủ 6 số nhưng không có phòng nào dùng mã này: mở lại ô mã để em sửa
         setPinLocked(false);
-        setErr(!s && loadSettings().backend !== 'drive' ? LOCAL_ONLY : BAD_PIN);
+        setErr(!s && loadSettings().backend !== 'drive' ? (accountRequired() ? PIN_UNKNOWN : LOCAL_ONLY) : BAD_PIN);
       } else setErr(msg);
       // lỗi tạm thời (mất mạng, máy chủ bận): giữ lại lượt chơi đã lưu để em bấm "Vào tiếp" lần nữa
       if (resume && !(e as { retryable?: boolean }).retryable) sessionStorage.removeItem(playerKey(pin));

@@ -13,6 +13,7 @@ import { startPolling } from '../lib/pollTimer';
 import type { HostOp } from '../lib/sessionLogic';
 import { answerKey } from '../lib/sessionLogic';
 import { loadSettings, scriptRef } from '../lib/settings';
+import { registerPin, releasePin } from '../lib/account';
 import { OPTION_LABELS, htmlToText, sanitizeHtml } from '../lib/util';
 import { Check, X, MessageSquareText, Mail } from 'lucide-react';
 import { downloadQrCard, homeworkMailto } from '../lib/qrCard';
@@ -59,6 +60,27 @@ export default function HostLive() {
     return () => clearInterval(id);
   }, []);
   const link = useMemo(() => joinUrl(pin), [pin]);
+
+  // Ghi mã PIN vào sổ của máy chủ tài khoản để học sinh nhập mã ở trang chủ cũng vào được (không cần bấm link).
+  // Phòng có hạn nộp (bài về nhà, bài kiểm tra): giữ mã tới sau hạn một ngày. Kết thúc phòng thì bỏ mã khỏi sổ.
+  const pinBook = useRef<'' | 'on' | 'off'>('');
+  const loaded = !!s;
+  const ended = s?.state === 'COMPLETED';
+  const due = s?.settings.deadline;
+  const mode = s?.settings.mode;
+  useEffect(() => {
+    if (!loaded) return;
+    const st = loadSettings();
+    if (st.backend !== 'drive' || !st.scriptUrl) return;
+    if (ended) {
+      if (pinBook.current === 'on') { releasePin(pin); pinBook.current = 'off'; }
+      return;
+    }
+    if (pinBook.current) return;
+    pinBook.current = 'on';
+    const hours = due ? Math.max(12, (Date.parse(due) - Date.now()) / 3600000 + 24) : mode === 'homework' ? 30 * 24 : undefined;
+    void registerPin(pin, scriptRef(st.scriptUrl), hours);
+  }, [loaded, ended, pin, due, mode]);
 
   // Cảnh báo vi phạm mới: thông báo + âm thanh, đếm trên tab Giám sát
   const vlist = s?.violations ?? [];

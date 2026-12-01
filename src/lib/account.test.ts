@@ -50,6 +50,52 @@ describe('máy chủ tài khoản', () => {
     expect(a.post({ action: 'login', username: 'lan.nguyen', password: 'moi-hoan-toan' }).data.vault).toBe('');
   });
 
+  it('sổ mã PIN: giáo viên ghi mã phòng, học sinh tra mã ra máy chủ của giáo viên', () => {
+    const a = createAdmin();
+    const mk = (u: string) => {
+      a.post({ action: 'adminCreate', admin_key: a.adminKey, username: u, name: u, password: 'matkhau1' });
+      return a.post({ action: 'login', username: u, password: 'matkhau1' }).data.token as string;
+    };
+    const lan = mk('lan');
+    const binh = mk('binh');
+    const refLan = 'AKfycb_LAN_0123456789abcdefghij';
+    const refBinh = 'AKfycb_BINH_0123456789abcdefghi';
+    const look = (pin: string) => a.post({ action: 'pinLookup', pin });
+
+    expect(look('456288').data.refs).toEqual([]); // chưa ai mở phòng với mã này
+    // phải đăng nhập mới ghi được; mã và địa chỉ phải đúng dạng
+    expect(a.post({ action: 'pinRegister', username: 'lan', token: 'gia', pin: '456288', ref: refLan }).ok).toBe(false);
+    expect(a.post({ action: 'pinRegister', username: 'lan', token: lan, pin: '45628', ref: refLan }).error).toMatch(/6 chữ số/);
+    expect(a.post({ action: 'pinRegister', username: 'lan', token: lan, pin: '456288', ref: 'https://evil.example/x' }).ok).toBe(false);
+    expect(a.post({ action: 'pinRegister', username: 'lan', token: lan, pin: '456288', ref: refLan }).data).toMatchObject({ pin: '456288', hours: 12 });
+    expect(look('456288').data.refs).toEqual([refLan]); // học sinh không cần tài khoản
+    expect(look('abc').ok).toBe(false);
+
+    // ghi lại cùng mã: không sinh dòng trùng; giáo viên khác trùng mã: giữ cả hai, dòng mới nhất đứng trước
+    a.post({ action: 'pinRegister', username: 'lan', token: lan, pin: '456288', ref: refLan });
+    expect(look('456288').data.refs).toEqual([refLan]);
+    a.post({ action: 'pinRegister', username: 'binh', token: binh, pin: '456288', ref: refBinh });
+    expect(look('456288').data.refs).toEqual([refBinh, refLan]);
+
+    // kết thúc phòng: chỉ bỏ dòng của chính mình
+    expect(a.post({ action: 'pinRelease', username: 'binh', token: binh, pin: '456288' }).ok).toBe(true);
+    expect(look('456288').data.refs).toEqual([refLan]);
+
+    // mã hết hạn thì không tra ra nữa; bài có hạn nộp giữ được dài ngày nhưng không quá 45 ngày
+    const row = JSON.parse(a.store.get('PIN_456288')!);
+    row[0].exp = Date.now() - 1000;
+    a.store.set('PIN_456288', JSON.stringify(row));
+    expect(look('456288').data.refs).toEqual([]);
+    expect(a.post({ action: 'pinRegister', username: 'lan', token: lan, pin: '111222', ref: refLan, hours: 99999 }).data.hours).toBe(45 * 24);
+
+    // sổ không lẫn vào danh sách tài khoản và tệp sao lưu
+    expect(a.post({ action: 'adminList', admin_key: a.adminKey }).data.map((x: { username: string }) => x.username)).toEqual(['binh', 'lan']);
+    expect(JSON.stringify(a.post({ action: 'adminExport', admin_key: a.adminKey }).data)).not.toContain(refLan);
+    // tài khoản bị khóa thì không ghi được mã mới
+    a.post({ action: 'adminSetLocked', admin_key: a.adminKey, username: 'lan', locked: true });
+    expect(a.post({ action: 'pinRegister', username: 'lan', token: lan, pin: '333444', ref: refLan }).ok).toBe(false);
+  });
+
   it('nhập sai quá 8 lần thì tạm khóa đăng nhập, kể cả khi sau đó nhập đúng', () => {
     const a = createAdmin();
     a.post({ action: 'adminCreate', admin_key: a.adminKey, username: 'binh', name: 'Bình', password: 'dung-roi' });
