@@ -3,7 +3,7 @@ import { Avatar } from '../components/Avatar';
 import { AppFooter } from '../components/AppFooter';
 import { Link, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Play as PlayIcon, Pause, Square, SkipForward, Lock, Copy, UserX, ArrowLeft, Download, Users, Trophy, Maximize, ShieldAlert, LayoutDashboard, ChartColumn, Clock } from 'lucide-react';
+import { Play as PlayIcon, Pause, Square, SkipForward, Lock, Copy, ArrowLeft, Download, Users, Trophy, Maximize, ShieldAlert, LayoutDashboard, ChartColumn, Clock } from 'lucide-react';
 import { CheatMonitor, TopFilter } from '../components/CheatMonitor';
 import { VIOLATION_LABELS } from '../lib/anticheat';
 import { sfx } from '../lib/sound';
@@ -282,7 +282,7 @@ export default function HostLive() {
               {players.map((p) => (
                 <span key={p.player_id} className="player-chip">
                   <span className="av"><Avatar value={p.avatar} size={34} /></span>{p.name}{p.class_name && <small className="muted"> · {p.class_name}</small>}
-                  <button className="btn icon sm ghost" onClick={async () => (await askConfirm(`Mời "${p.name}" ra khỏi phòng?`)) && act('kick', p.player_id)} aria-label={`Mời ${p.name} ra khỏi phòng`} title="Mời ra"><UserX size={16} /></button>
+                  <button className="kick-x" onClick={async () => (await askConfirm(`Mời "${p.name}" ra khỏi phòng?`)) && act('kick', p.player_id)} aria-label={`Mời ${p.name} ra khỏi phòng`} title="Mời ra khỏi phòng"><X size={14} strokeWidth={3.5} /></button>
                 </span>
               ))}
             </div>
@@ -474,7 +474,7 @@ export default function HostLive() {
                               ) : <span className="badge green">0</span>}
                             </td>
                           )}
-                          <td><button className="btn icon sm ghost" onClick={async () => (await askConfirm(`Mời "${p.name}" ra?`)) && act('kick', p.player_id)} aria-label={`Mời ${p.name} ra`}><UserX size={16} /></button></td>
+                          <td><button className="kick-x inline" onClick={async () => (await askConfirm(`Mời "${p.name}" ra?`)) && act('kick', p.player_id)} aria-label={`Mời ${p.name} ra`} title="Mời ra khỏi phòng"><X size={14} strokeWidth={3.5} /></button></td>
                         </tr>
                       ))}
                       {!ranked.length && <tr><td colSpan={10} className="muted">Chưa có học sinh nào.</td></tr>}
