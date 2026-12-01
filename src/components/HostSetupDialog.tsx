@@ -34,6 +34,7 @@ export function HostSetupDialog({ quiz, papers, onClose }: { quiz: QuizSummary; 
     show_leaderboard: true,
     leaderboard_top: 10,
     power_ups: true,
+    late_answer: 50,
     anti_cheat: { ...DEFAULT_ANTI_CHEAT },
   });
   const ac = s.anti_cheat!;
@@ -262,6 +263,21 @@ export function HostSetupDialog({ quiz, papers, onClose }: { quiz: QuizSummary; 
                   : 'Tự chuyển sau khoảng 2 giây; nếu câu có lời giải thích hoặc em trả lời chưa đúng thì chờ 7 giây. Học sinh vẫn có thể bấm "Câu tiếp theo" để đi nhanh hơn.'}
               </small>
             </div>}
+            {s.mode === 'classic_live' && s.navigation !== 'free' && (
+              <div className="field">
+                <span>Khi hết giờ suy nghĩ mà học sinh chưa trả lời</span>
+                <div className="row" role="radiogroup" aria-label="Cách tính khi hết giờ suy nghĩ">
+                  {([[50, 'Trả lời muộn: 50% điểm'], [70, 'Trả lời muộn: 70% điểm'], [100, 'Trả lời muộn: đủ điểm'], [0, 'Tính là chưa trả lời']] as [number, string][]).map(([v, label]) => (
+                    <button key={v} type="button" role="radio" aria-checked={(s.late_answer ?? 0) === v} className={`tab ${(s.late_answer ?? 0) === v ? 'on' : ''}`} onClick={() => set({ late_answer: v })}>{label}</button>
+                  ))}
+                </div>
+                <small className="help">
+                  {s.late_answer
+                    ? `Hết giờ, học sinh vẫn chọn được đáp án. Trả lời đúng sau khi hết giờ được ${s.late_answer}% số điểm của câu và không có điểm thưởng. Em nào không muốn làm thì bấm "Bỏ qua câu này".`
+                    : 'Hết giờ là câu đó tính chưa trả lời (0 điểm), học sinh bấm "Câu tiếp theo" để đi tiếp.'}
+                </small>
+              </div>
+            )}
             {s.navigation === 'free' && (
               <div className="field">
                 <span>Khi học sinh bấm Nộp bài mà chưa làm hết</span>

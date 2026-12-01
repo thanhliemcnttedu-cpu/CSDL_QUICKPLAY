@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeBonus, computeScore, gradeRatio, validateQuestion } from './grading';
+import { computeBonus, computeScore, gradeRatio, lateLevel, lateScore, validateQuestion } from './grading';
 import { newQuestion, sampleQuiz } from './factory';
 import { parseFreeText, parseTable, splitInlineOptions } from './importer';
 import { aiItemsToQuestions, extractJsonArray } from './ai';
@@ -9,6 +9,17 @@ import { emptyDraft, fromQuestion, switchType, toQuestion } from './draft';
 import { decodeAvatar, encodeAvatar, randomAvatar } from './avatar';
 
 describe('chấm điểm', () => {
+  it('trả lời muộn: chỉ nhận phần trăm điểm giáo viên chọn', () => {
+    expect(lateScore(1000, 50)).toBe(500);
+    expect(lateScore(1000, 70)).toBe(700);
+    expect(lateScore(1000, 100)).toBe(1000);
+    expect(lateScore(0.25, 50)).toBe(0.13); // điểm lẻ của bài kiểm tra: làm tròn 2 chữ số
+    expect(lateScore(1000, 0)).toBe(0);
+    // giá trị lạ (máy chủ bản cũ không gửi, hoặc ai đó sửa cài đặt): coi như không cho trả lời muộn
+    expect([undefined, null, 'abc', 30, 500, -50].map(lateLevel)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect([50, '70', 100].map(lateLevel)).toEqual([50, 70, 100]);
+  });
+
   it('một đáp án đúng', () => {
     const q = newQuestion('single_choice');
     const right = q.options.find((o) => o.is_correct)!.option_id;

@@ -108,6 +108,12 @@ export function computeScore(q: Question, ratio: number): number {
   return ratio <= 0 ? 0 : round2(q.points * Math.min(1, ratio));
 }
 
+/** Các mức điểm cho câu trả lời muộn (trả lời sau khi hết giờ suy nghĩ), tính theo % số điểm của câu. 0 = không cho trả lời muộn. */
+export const LATE_LEVELS = [0, 50, 70, 100];
+export const lateLevel = (v: unknown) => (LATE_LEVELS.includes(Number(v)) ? Number(v) : 0);
+/** Điểm của câu trả lời muộn: chỉ nhận pct% số điểm đáng lẽ được. */
+export const lateScore = (score: number, pct: number) => round2((score * lateLevel(pct)) / 100);
+
 /** Tỉ lệ điểm thưởng so với điểm của câu. */
 export const SPEED_BONUS = 0.2; // trả lời đúng trong nửa đầu thời gian suy nghĩ
 export const STREAK_BONUS = 0.5; // mỗi khi đạt 3, 6, 9… câu đúng liên tiếp

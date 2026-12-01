@@ -13,7 +13,7 @@ import { readSnap, saveSnap, takeBoot, type SessionQuiz } from '../lib/bootCache
 import { startPolling } from '../lib/pollTimer';
 import { addPending, mergePending, readPending, removePending, retryDelay, stillPending } from '../lib/answerOutbox';
 import type { AnswerRecord } from '../lib/types';
-import { computeBonus, computeScore, gradeRatio, type Answer } from '../lib/grading';
+import { computeBonus, computeScore, gradeRatio, lateLevel, lateScore, type Answer } from '../lib/grading';
 import { totalOf } from '../lib/report';
 import { Leaderboard } from '../components/Leaderboard';
 import { celebrate } from '../components/Fireworks';
@@ -37,7 +37,7 @@ const LEVEL_CHEER: Record<Level, string> = {
   effort: 'Đừng nản nhé! Em ôn lại các câu sai, lần sau chắc chắn sẽ tốt hơn.',
 };
 
-type Feedback = { ratio: number; score: number; q: Question; answer: Answer; coins?: number };
+type Feedback = { ratio: number; score: number; q: Question; answer: Answer; coins?: number; late?: number };
 
 // Khai báo ngoài component để không bị dựng lại mỗi nhịp đồng hồ (giữ nguyên chữ học sinh đang gõ)
 const Shell = ({ children }: { children: React.ReactNode }) => (
@@ -366,6 +366,8 @@ export default function Play() {
     return Math.max(0, now - start - pastPauses - pausedNow - heldNow);
   };
 
+  // % điểm cho câu trả lời muộn (chỉ khi tính giờ từng câu: trực tiếp tự do, trả lời lần lượt). 0 = hết giờ là tính chưa trả lời
+  const latePct = !paced && !untimed ? lateLevel(settings?.late_answer) : 0;
   const submit = useCallback(
     async (a: Answer, at?: number) => {
       const pos = at ?? curIndex; // vị trí câu đang trả lời
@@ -378,9 +380,12 @@ export default function Play() {
       const oral = q.type === 'oral' && a.kind === 'oral';
       const ratio = gradeRatio(q, a);
       const newStreak = oral ? streak : ratio === 1 ? streak + 1 : 0;
-      const pts = oral ? 0 : computeScore(q, ratio); // điểm = điểm giáo viên đặt × tỉ lệ đúng
+      // Trả lời muộn (giáo viên cho phép): em chọn đáp án sau khi hết giờ suy nghĩ → chỉ nhận một phần điểm, không có điểm thưởng
+      const late = !untimed && !paced && !retry && latePct > 0 && a.kind !== 'none' && timeMs > (q.time_limit_seconds ?? 30) * 1000 ? latePct : 0;
+      const full = oral ? 0 : computeScore(q, ratio); // điểm = điểm giáo viên đặt × tỉ lệ đúng
+      const pts = late ? lateScore(full, late) : full;
       // điểm thưởng: trả lời nhanh + chuỗi câu đúng (lượt làm lại không có thưởng)
-      const bonus = oral ? { speed: 0, streak: 0, total: 0 } : computeBonus(q, ratio, timeMs, newStreak, { timed: !untimed, streaks: !!settings?.power_ups, retry: !!retry });
+      const bonus = oral || late ? { speed: 0, streak: 0, total: 0 } : computeBonus(q, ratio, timeMs, newStreak, { timed: !untimed, streaks: !!settings?.power_ups, retry: !!retry });
       const before = ratios.get(pos)?.score ?? 0; // điểm của câu trả lời cũ (làm lại / chọn lại) sẽ bị thay
       if (!oral) wrongStreak.current = ratio === 1 ? 0 : wrongStreak.current + 1;
       // Giáo viên điều khiển: chưa hết giờ thì chưa cho biết đúng/sai, nên chưa khen và chưa phát âm thanh đúng/sai
@@ -404,7 +409,7 @@ export default function Play() {
       else if (a.kind === 'none') sfx.timeup(); // hết giờ: tiếng báo hết giờ, không cho biết đúng / sai
       else if (!oral) ratio === 1 ? sfx.correct() : sfx.wrong();
       if (!paced && !exam && !oral && ratio === 1 && newStreak >= 3) sfx.combo(); // chuỗi đúng liên tiếp
-      if (!exam) setFeedback({ ratio, score: pts, q, answer: a, coins });
+      if (!exam) setFeedback({ ratio, score: pts, q, answer: a, coins, late: late || undefined });
       setAnswered((s) => new Set(s).add(pos));
       setScore((s) => s + pts - before);
       setRatios((m) => new Map(m).set(pos, { ratio, score: pts, oral }));
@@ -472,7 +477,7 @@ export default function Play() {
         if (settings?.auto_next !== false && !timedOut) advanceTimer.current = window.setTimeout(go, q.explanation || ratio < 1 ? 7000 : homework ? 2200 : 1800);
       }
     },
-    [q, order, me, answered, curIndex, homework, exam, free, untimed, streak, settings, pin, paced, order.length, poll?.question_locked, retry, ratios, editing, sendRecord], // eslint-disable-line react-hooks/exhaustive-deps
+    [q, order, me, answered, curIndex, homework, exam, free, untimed, streak, settings, pin, paced, order.length, poll?.question_locked, retry, ratios, editing, sendRecord, latePct], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // Hết giờ -> tự nộp "không trả lời"
@@ -482,13 +487,15 @@ export default function Play() {
   const justStarted = prevState.current === 'LOBBY_WAITING';
   const running = !!q && !untimed && poll?.state === 'IN_PROGRESS' && countdown === null && !justStarted && !feedback && !answered.has(curIndex) && !(paced && poll?.question_locked) && !held;
   const remain = Math.max(0, limitMs - elapsed());
+  // Giáo viên cho trả lời muộn: hết giờ không tự nộp "chưa trả lời", em vẫn chọn được đáp án (hoặc bấm "Bỏ qua câu này")
+  const lateNow = latePct > 0 && running && remain <= 0;
   useEffect(() => {
-    if (!(running && remain <= 0)) return;
+    if (!(running && remain <= 0) || latePct > 0) return;
     // Câu trả lời miệng: hết giờ mà em đã gõ chữ / ghi âm xong thì nộp phần đó, không coi là bỏ trống
     const d = liveDraft.current;
     const oral = q?.type === 'oral' && d?.i === curIndex && d.a.kind === 'oral' && (!!d.a.text?.trim() || !!d.a.audio_url) ? d.a : null;
     submit(oral ?? { kind: 'none' });
-  }, [running, remain, submit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [running, remain, submit, latePct]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Giáo viên điều khiển: chỉ cho biết đúng/sai khi hết giờ hoặc giáo viên khóa câu. Trước đó em còn được chọn lại đáp án.
   const pacedReveal = paced && (!!poll?.question_locked || (answered.has(curIndex) && remain <= 0));
@@ -694,7 +701,9 @@ export default function Play() {
       ) : (
         <span className="grow" />
       )}
-      {q && !untimed && (poll.state === 'IN_PROGRESS' || poll.state === 'PAUSED') && <span className="badge amber"><Clock size={14} /> {Math.ceil(remain / 1000)}s</span>}
+      {q && !untimed && (poll.state === 'IN_PROGRESS' || poll.state === 'PAUSED') && (lateNow
+        ? <span className="badge red"><Clock size={14} /> Trả lời muộn</span>
+        : <span className="badge amber"><Clock size={14} /> {Math.ceil(remain / 1000)}s</span>)}
       {exam && examLeftMs !== null && (poll.state === 'IN_PROGRESS' || poll.state === 'PAUSED') && !examSubmitted && (
         <span className={`badge ${examLeftMs < 60000 ? 'red' : 'amber'}`} style={{ fontSize: '1.05rem' }} role="timer" aria-label="Thời gian làm bài còn lại"><Clock size={16} /> Còn {clock(examLeftMs)}</span>
       )}
@@ -938,7 +947,7 @@ export default function Play() {
     return (
       <Shell>
         {top}
-        <div className="stack center" style={{ margin: 'auto', alignItems: 'center', maxWidth: 560, width: '100%' }}>
+        <div className="stack center result-wrap" style={{ margin: 'auto', alignItems: 'center', width: '100%' }}>
           <Mascot pose="celebrate" size={140} className="result-mascot" />
           <h1 style={{ margin: 0 }}>{done ? 'Kết thúc!' : 'Chúc mừng em đã hoàn thành!'}</h1>
           <StudentResult
@@ -1154,6 +1163,13 @@ export default function Play() {
         {retry && <span className="badge amber">Làm lại câu sai · lượt {retry.round}/{settings.retry_rounds} · câu {retry.pos + 1}/{retry.queue.length}</span>}
         {streak >= 2 && settings.power_ups && !paced && <span className="badge amber">Chuỗi đúng ×{streak}</span>}
       </div>}
+      {lateNow && q && !pageMode && (
+        <div className="late-note" role="status">
+          <Clock size={22} />
+          <span><b>Hết giờ suy nghĩ!</b> Em vẫn trả lời được, nhưng câu trả lời muộn {latePct >= 100 ? 'không có điểm thưởng' : `chỉ được ${latePct}% số điểm`}.</span>
+          <button type="button" className="btn sm" onClick={() => submit({ kind: 'none' })}>Bỏ qua câu này</button>
+        </div>
+      )}
       {q && !pageMode && (
         <PlayQuestion
           key={`${curIndex}-${q.id}-${attempt}-${exam && editing.has(curIndex) ? 'sua' : 'xem'}`}
@@ -1260,7 +1276,7 @@ export default function Play() {
             {/* Bé Chớp phản ứng theo kết quả: đúng → reo mừng, đúng một phần → suy nghĩ, sai/hết giờ → ối */}
             <Mascot size={92} className="fb-mascot" pose={feedback.answer.kind === 'oral' ? 'think' : feedback.ratio === 1 ? 'cheer' : feedback.ratio > 0 ? 'think' : 'oops'} />
             <span>
-          {feedback.answer.kind === 'oral' ? <>Đã gửi – chờ giáo viên chấm</> : feedback.ratio === 1 ? <><Check size={30} /> Chính xác! +{feedback.score.toLocaleString('vi-VN')} điểm{feedback.coins ? ` · +${feedback.coins.toLocaleString('vi-VN')} điểm thưởng` : ''}</> : feedback.ratio > 0 ? <>Đúng một phần +{feedback.score.toLocaleString('vi-VN')} điểm</> : feedback.answer.kind === 'none' ? <><Clock size={30} /> {paced ? 'Hết giờ! Em chưa trả lời câu này.' : 'Hết giờ!'}</> : <><X size={30} /> Chưa đúng</>}
+          {feedback.answer.kind === 'oral' ? <>Đã gửi – chờ giáo viên chấm</> : feedback.ratio === 1 ? <><Check size={30} /> Chính xác! +{feedback.score.toLocaleString('vi-VN')} điểm{feedback.coins ? ` · +${feedback.coins.toLocaleString('vi-VN')} điểm thưởng` : ''}{feedback.late && feedback.late < 100 ? ` (trả lời muộn: ${feedback.late}% điểm)` : ''}</> : feedback.ratio > 0 ? <>Đúng một phần +{feedback.score.toLocaleString('vi-VN')} điểm</> : feedback.answer.kind === 'none' ? <><Clock size={30} /> {paced ? 'Hết giờ! Em chưa trả lời câu này.' : 'Hết giờ!'}</> : <><X size={30} /> Chưa đúng</>}
             </span>
           </div>
           {timedOutHere && <div className="small" style={{ fontFamily: 'var(--font-body)', marginTop: 6 }}>Em chưa kịp chọn đáp án. Bấm "Câu tiếp theo" khi em sẵn sàng.</div>}

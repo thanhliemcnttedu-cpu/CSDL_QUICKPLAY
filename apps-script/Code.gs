@@ -18,7 +18,7 @@
 // HẰNG SỐ CẤU HÌNH
 // ============================================================================
 var APP_NAME = 'Quickplay';
-var APP_VERSION = '1.6.4';
+var APP_VERSION = '1.6.5';
 // Nơi phát hành mã mới để Apps Script TỰ CẬP NHẬT (xem phần TỰ CẬP NHẬT ở cuối tệp).
 // Chỉ đổi được bằng Thuộc tính tập lệnh UPDATE_BASE trong trình soạn thảo (chủ dự án), không đổi được từ bên ngoài.
 var UPDATE_BASE_DEFAULT = 'https://quickplay-delta.vercel.app/apps-script/';
@@ -1720,6 +1720,8 @@ function normalizeSettings_(raw) {
     retry_rounds: mode === 'instructor_paced' ? 0 : clamp_(Math.floor(Number(raw.retry_rounds) || (raw.allow_retry ? 1 : 0)), 0, 20),
     navigation: raw.navigation === 'free' && mode !== 'instructor_paced' ? 'free' : 'sequential',
     require_all: bool(raw.require_all, false),
+    // 1.6.5: hết giờ suy nghĩ vẫn được trả lời, nhận N% số điểm (chỉ khi tính giờ từng câu: trực tiếp tự do, trả lời lần lượt)
+    late_answer: mode === 'classic_live' && raw.navigation !== 'free' && [50, 70, 100].indexOf(Number(raw.late_answer)) >= 0 ? Number(raw.late_answer) : 0,
     auto_next: bool(raw.auto_next, true),
     leaderboard_top: [0, 3, 5, 10, 15].indexOf(Number(raw.leaderboard_top)) >= 0 ? Number(raw.leaderboard_top) : 10
   };

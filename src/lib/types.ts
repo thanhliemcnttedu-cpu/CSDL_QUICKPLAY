@@ -122,6 +122,7 @@ export interface SessionSettings {
   leaderboard_top?: number; // số bạn hiển thị trên bảng xếp hạng và được tặng cúp (3/5/10/15; 0 = tất cả)
   navigation?: 'sequential' | 'free'; // làm lần lượt từng câu (mặc định) hoặc tự do chọn câu (có bảng số câu, không tính giờ từng câu)
   auto_next?: boolean; // trực tiếp tự do, bài về nhà: tự sang câu sau khi hiện kết quả (mặc định có); tắt = học sinh bấm "Câu tiếp theo"
+  late_answer?: number; // trực tiếp tự do, tính giờ từng câu: hết giờ suy nghĩ vẫn được trả lời, nhận N% số điểm (50 / 70 / 100). 0 hoặc bỏ trống = hết giờ là tính chưa trả lời
   require_all?: boolean; // tự do chọn câu: phải trả lời hết mới được nộp bài
   retry_rounds?: number; // 0–20 (giáo viên tự điền): số LƯỢT làm lại các câu sai của cả bài (trực tiếp tự do, bài về nhà). Giáo viên điều khiển: không có làm lại
   power_ups: boolean;
