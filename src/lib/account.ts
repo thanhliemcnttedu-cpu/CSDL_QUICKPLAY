@@ -1,6 +1,7 @@
 // Tài khoản giáo viên do quản trị cấp (máy chủ tài khoản: apps-script-admin/Code.gs).
 // Máy chủ chỉ kiểm tra tên/mật khẩu và cất "két cấu hình" đã mã hóa; bộ câu hỏi vẫn nằm trong Drive riêng của giáo viên.
 import { loadSettings, saveSettings } from './settings';
+import { hedgedPost } from './hedge';
 
 export interface Account { username: string; name: string; token: string; key: string; email?: string; google?: boolean; plan?: 'trial' | 'full'; limits?: { quizzes: number; questions: number } | null } // key: khóa AES (base64) suy ra từ mật khẩu; tài khoản Gmail không có mật khẩu nên key rỗng
 export interface Vault { scriptUrl: string; teacherKey: string; folderUrl: string }
@@ -40,17 +41,12 @@ async function call<T>(action: string, params: Record<string, unknown> = {}, tim
   const url = adminUrl();
   if (!url) throw new AccountError('Chưa cấu hình máy chủ tài khoản.');
   let text: string;
-  // Có giới hạn chờ: Google đôi khi bỏ lửng yêu cầu, không để màn hình quay mãi
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  // Có giới hạn chờ: Google đôi khi bỏ lửng yêu cầu, không để màn hình quay mãi. Lệnh tra mã PIN chỉ đọc nên được gửi dự phòng.
   try {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, ...params }), redirect: 'follow', signal: ctl.signal });
-    text = await res.text();
+    text = await hedgedPost(url, JSON.stringify({ action, ...params }), timeoutMs, action === 'pinLookup' ? 4000 : 0);
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw new AccountError(`Máy chủ tài khoản không trả lời sau ${Math.round(timeoutMs / 1000)} giây. Hãy thử lại.`);
     throw new AccountError('Không kết nối được máy chủ tài khoản. Hãy kiểm tra mạng Internet.');
-  } finally {
-    clearTimeout(timer);
   }
   let json: { ok: boolean; data?: T; error?: string };
   try {

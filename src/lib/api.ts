@@ -11,6 +11,7 @@ import { randomPin, uid } from './util';
 import { kvGet, kvSet, kvDel, kvKeys } from './idb';
 import * as sync from './offlineSync';
 import { currentAccount } from './account';
+import { hedgedPost } from './hedge';
 
 export class ApiError extends Error {
   /** Lỗi tạm thời (mất mạng, máy chủ bận): gửi lại sau vài giây là được */
@@ -27,29 +28,29 @@ const READ_TIMEOUT_MS = 45_000;
  * Lệnh hỏi định kỳ (màn tổ chức, máy học sinh, màn theo dõi): lượt sau chỉ chạy khi lượt trước xong, nên một yêu cầu bị
  * Google bỏ lửng làm màn hình đứng im tới khi tải lại trang. Quá 15 giây thì bỏ lượt đó và hỏi lại ngay.
  */
-const ACTION_TIMEOUT_MS: Record<string, number> = { poll: 15_000, hostState: 15_000, joinSession: 30_000, getSessionQuiz: 30_000, submitAnswer: 30_000, examRoster: 20_000 };
+const ACTION_TIMEOUT_MS: Record<string, number> = { poll: 20_000, hostState: 20_000, joinSession: 30_000, getSessionQuiz: 30_000, submitAnswer: 30_000, examRoster: 20_000 };
 
+/**
+ * Đo thực tế: mã Apps Script chạy xong trong khoảng 2 giây, nhưng chặng Google chuyển kết quả về trình duyệt
+ * (script.googleusercontent.com) thỉnh thoảng treo hẳn, khoảng một phần tư số yêu cầu; gửi một yêu cầu MỚI thì được ngay.
+ * Vì vậy với các lệnh gửi lặp không gây hại (lệnh đọc; nộp bài đã được máy chủ chống trùng), quá số mili giây dưới đây
+ * mà chưa có trả lời thì gửi thêm một yêu cầu song song, lấy trả lời nào về trước. Tối đa 3 yêu cầu cho một lệnh.
+ * Lệnh ghi khác (vào phòng, lưu bộ đề, điều khiển phòng…) không gửi lặp.
+ */
+const HEDGE_MS: Record<string, number> = {
+  poll: 3500, hostState: 3500, ping: 4000, verifyTeacher: 4000, examStudent: 6000, getProgress: 6000, getSessionQuiz: 8000, submitAnswer: 8000,
+  listQuizzes: 10_000, listPublicQuizzes: 10_000, getQuiz: 10_000, listSessions: 10_000, listClasses: 10_000, getCatalog: 10_000, driveQuota: 10_000, updateCheck: 10_000,
+};
 async function callDrive<T>(action: string, params: Record<string, unknown> = {}, scriptUrlOverride?: string, timeoutMs = ACTION_TIMEOUT_MS[action] ?? DRIVE_TIMEOUT_MS): Promise<T> {
   const s = loadSettings();
   const url = scriptUrlOverride || s.scriptUrl || scriptUrlFromLink();
   if (!url) throw new ApiError('Chưa cấu hình địa chỉ Apps Script. Vào Cài đặt để dán URL Web App.');
   let text: string;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, teacher_key: s.teacherKey, ...params }),
-      redirect: 'follow',
-      signal: ctl.signal,
-    });
-    text = await res.text();
+    text = await hedgedPost(url, JSON.stringify({ action, teacher_key: s.teacherKey, ...params }), timeoutMs, HEDGE_MS[action] ?? 0);
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw retryable(`Máy chủ Google không trả lời sau ${Math.round(timeoutMs / 1000)} giây. Thử lại sau ít phút.`);
     throw retryable('Không kết nối được máy chủ Google. Kiểm tra mạng Internet hoặc URL Apps Script.');
-  } finally {
-    clearTimeout(timer);
   }
   let json: { ok: boolean; data?: T; error?: string };
   try {
