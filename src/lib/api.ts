@@ -18,22 +18,33 @@ export class ApiError extends Error {
 }
 const retryable = (msg: string) => Object.assign(new ApiError(msg), { retryable: true });
 
-async function callDrive<T>(action: string, params: Record<string, unknown> = {}, scriptUrlOverride?: string): Promise<T> {
+/** Giới hạn chờ một yêu cầu tới Apps Script. Google giết lệnh chạy quá 6 phút nên không yêu cầu nào cần chờ lâu hơn 2 phút. */
+const DRIVE_TIMEOUT_MS = 120_000;
+/** Lệnh đọc khi mở trang (thư viện, danh mục, lớp học): quá 45 giây thì dùng bản trên máy, không để trang quay mãi. */
+const READ_TIMEOUT_MS = 45_000;
+
+async function callDrive<T>(action: string, params: Record<string, unknown> = {}, scriptUrlOverride?: string, timeoutMs = DRIVE_TIMEOUT_MS): Promise<T> {
   const s = loadSettings();
   const url = scriptUrlOverride || s.scriptUrl || scriptUrlFromLink();
   if (!url) throw new ApiError('Chưa cấu hình địa chỉ Apps Script. Vào Cài đặt để dán URL Web App.');
-  let res: Response;
+  let text: string;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    res = await fetch(url, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action, teacher_key: s.teacherKey, ...params }),
       redirect: 'follow',
+      signal: ctl.signal,
     });
-  } catch {
+    text = await res.text();
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw retryable(`Máy chủ Google không trả lời sau ${Math.round(timeoutMs / 1000)} giây. Thử lại sau ít phút.`);
     throw retryable('Không kết nối được máy chủ Google. Kiểm tra mạng Internet hoặc URL Apps Script.');
+  } finally {
+    clearTimeout(timer);
   }
-  const text = await res.text();
   let json: { ok: boolean; data?: T; error?: string };
   try {
     json = JSON.parse(text);
@@ -307,18 +318,20 @@ async function driveRead<T>(action: string, params: Record<string, unknown>): Pr
   // Mục vừa lưu trên máy mà chưa đẩy được lên Drive: đọc bản trên máy, không hỏi Drive
   if (action === 'getQuiz' || action === 'getCatalog') {
     const key = action === 'getCatalog' ? 'catalog' : 'quiz:' + (params.id as string);
-    if (await sync.locked(() => sync.hasPendingRaw(key))) return offline();
+    // Chỉ ĐỌC hàng đợi nên không xếp hàng sau khóa đồng bộ: lượt kéo về nền giữ khóa suốt lúc tải từng bộ đề,
+    // xếp hàng sau nó thì thư viện phải chờ cả lượt kéo về (có khi vài phút) mới hiện.
+    if (await sync.hasPendingRaw(key)) return offline();
   }
   try {
-    const r = await callDrive<T>(action, params);
+    const r = await callDrive<T>(action, params, undefined, action === 'uploadMedia' ? DRIVE_TIMEOUT_MS : READ_TIMEOUT_MS);
     if (action === 'getQuiz' || action === 'getCatalog') {
       // Bản trên Drive chỉ ghi vào kho khi máy không còn thay đổi nào chờ đẩy (tránh ghi đè bản đang sửa)
       const key = action === 'getCatalog' ? 'catalog' : 'quiz:' + (params.id as string);
-      const pending = await sync.locked(() => sync.hasPendingRaw(key));
-      if (pending) return offline();
-      await sync.locked(async () => {
+      if (await sync.hasPendingRaw(key)) return offline();
+      // Ghi vào kho trên máy trong nền (vẫn qua khóa để không chen vào lượt đồng bộ), không bắt trang chờ
+      void sync.locked(async () => {
         if (!(await sync.hasPendingRaw(key))) await kvSet(key, r);
-      });
+      }).catch(() => {});
     }
     return r;
   } catch (e) {
