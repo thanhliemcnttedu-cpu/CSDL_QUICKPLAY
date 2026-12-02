@@ -333,6 +333,11 @@ async function driveRead<T>(action: string, params: Record<string, unknown>): Pr
         if (!(await sync.hasPendingRaw(key))) await kvSet(key, r);
       }).catch(() => {});
     }
+    if (action === 'listQuizzes' || action === 'listClasses') {
+      // Mục vừa xóa trên máy mà Drive chưa kịp xóa (máy chủ bận, mất mạng): không hiện lại trong danh sách
+      const gone = await sync.pendingDeletesRaw(action === 'listQuizzes' ? 'quiz:' : 'class:');
+      if (gone.size) return (r as unknown as { id: string }[]).filter((x) => !gone.has(x.id)) as unknown as T;
+    }
     return r;
   } catch (e) {
     if (OFFLINE_READS.has(action) && e instanceof ApiError && e.retryable) return offline();

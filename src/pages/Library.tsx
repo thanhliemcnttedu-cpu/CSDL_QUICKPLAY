@@ -110,8 +110,14 @@ export default function Library() {
   };
   const remove = async (q: QuizSummary) => {
     if (!(await askConfirm(`Xóa bộ câu hỏi "${q.title}"? (Trên Drive, tệp được chuyển vào Thùng rác.)`, { danger: true, okLabel: 'Xóa bộ đề' }))) return;
-    await api.deleteQuiz(q.id);
-    toast('Đã xóa.', 'ok');
+    // Bỏ khỏi danh sách ngay, không chờ Drive trả lời; Drive từ chối thì nạp lại để hiện đúng
+    setItems((old) => old?.filter((x) => x.id !== q.id) ?? old);
+    try {
+      await api.deleteQuiz(q.id);
+      toast('Đã xóa.', 'ok');
+    } catch (e) {
+      toast(`Chưa xóa được: ${(e as Error).message}`, 'error');
+    }
     load();
   };
   // Kho đề thi: xóa một đề, các đề đang chọn, hoặc cả nhóm (kì kiểm tra)
@@ -124,6 +130,8 @@ export default function Library() {
     const ok = await askConfirm(`Xóa ${what}?\n\n${names}\n\nTrên Google Drive, tệp được chuyển vào Thùng rác (khôi phục được trong 30 ngày).`, { danger: true, okLabel: list.length > 1 ? `Xóa ${list.length} đề` : 'Xóa đề' });
     if (!ok) return;
     let done = 0;
+    const ids = new Set(list.map((q) => q.id));
+    setItems((old) => old?.filter((x) => !ids.has(x.id)) ?? old);
     try {
       for (const q of list) { await api.deleteQuiz(q.id); done++; }
       toast(`Đã xóa ${done} đề.`, 'ok');

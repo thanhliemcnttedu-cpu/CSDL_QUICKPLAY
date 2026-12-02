@@ -100,6 +100,12 @@ export async function entryErrorRaw(key: string): Promise<string | undefined> {
   return (await readOutbox())[key]?.error;
 }
 
+/** Mã các mục (theo tiền tố, ví dụ 'quiz:') đã xóa trên máy nhưng Drive chưa kịp xóa. */
+export async function pendingDeletesRaw(prefix: string): Promise<Set<string>> {
+  const o = await readOutbox();
+  return new Set(Object.keys(o).filter((k) => k.startsWith(prefix) && o[k].op === 'del').map((k) => k.slice(prefix.length)));
+}
+
 /** Mục này còn chờ đẩy lên Drive không (gọi trong locked). */
 export async function hasPendingRaw(key: string): Promise<boolean> {
   return !!(await readOutbox())[key];

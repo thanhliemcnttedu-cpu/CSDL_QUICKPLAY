@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-type Ctx = { post: (action: string, p?: Record<string, unknown>) => any; driveWrites: () => number; cache: Map<string, string> };
+type Ctx = { post: (action: string, p?: Record<string, unknown>) => any; driveWrites: () => number; cache: Map<string, string>; busy: { on: boolean } };
 
 function server(): Ctx {
   const code = readFileSync('apps-script/Code.gs', 'utf8');
@@ -30,10 +30,11 @@ function server(): Ctx {
   const root = mkFolder('QUICKPLAY_DATA'); byId[root.id] = root;
   const props = new Map([['ROOT_FOLDER_ID', root.id], ['TEACHER_KEY', 'k']]);
   const cache = new Map<string, string>();
+  const busy = { on: false }; // true = khóa chung đang bị lượt khác giữ (cả lớp đang nộp bài)
   const stubs: Record<string, unknown> = {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k: string) => props.get(k) ?? null, setProperty: (k: string, v: string) => props.set(k, String(v)), deleteProperty: (k: string) => props.delete(k), getProperties: () => Object.fromEntries(props) }) },
     DriveApp: { getFolderById: (id: string) => { if (!byId[id]) throw new Error('nf'); return byId[id]; }, getRootFolder: () => root, getFileById: (id: string) => files[id], Access: {}, Permission: {} },
-    LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ waitLock() { if (busy.on) throw new Error('lock timeout'); }, tryLock: () => !busy.on, releaseLock() {} }) },
     CacheService: { getScriptCache: () => ({ get: (k: string) => cache.get(k) ?? null, put: (k: string, v: string) => cache.set(k, v), remove: (k: string) => cache.delete(k),
       getAll: (ks: string[]) => Object.fromEntries(ks.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])), putAll: (o: Record<string, string>) => Object.entries(o).forEach(([k, v]) => cache.set(k, v)), removeAll: (ks: string[]) => ks.forEach((k) => cache.delete(k)) }) },
     Utilities: { formatDate: () => 'x', getUuid: () => 'u' + ++idn, sleep() {}, base64Encode: (b: string) => Buffer.from(b).toString('base64'), base64Decode: (s: string) => Buffer.from(s, 'base64'), newBlob: (d: unknown, _m: string, n: string) => ({ name: n, data: d }), computeDigest: () => [], DigestAlgorithm: {}, Charset: {} },
@@ -47,7 +48,7 @@ function server(): Ctx {
     if (!out.ok) throw new Error(out.error);
     return out.data;
   };
-  return { post, driveWrites: () => writes, cache };
+  return { post, driveWrites: () => writes, cache, busy };
 }
 
 const quiz = (title: string, code: string, tag: string) => ({
@@ -150,5 +151,41 @@ describe('Apps Script: vào phòng kiểm tra nhanh (1.5.8)', () => {
     const j = r.post('joinSession', { pin: r.pin, student_code: 'HS0', avatar: 'x' });
     expect(j.boot).toBeUndefined();
     expect(j.player_id).toBeTruthy();
+  });
+});
+
+describe('Apps Script: Kết thúc có hiệu lực ngay cả khi máy chủ đang bận (1.6.8)', () => {
+  const room = () => {
+    const s = server();
+    const q = s.post('saveQuiz', { quiz: quiz('Đề A', '', 'a') });
+    const { pin } = s.post('createSession', { quiz_id: q.id, settings: { mode: 'classic_live' } });
+    const j = s.post('joinSession', { pin, name: 'An', class_name: '4A1', avatar: 'x' });
+    s.post('hostAction', { pin, op: 'start' });
+    const rec = (i: number) => ({ player_id: j.player_id, question_id: 'a' + i, q_index: i, answer: { kind: 'choice', option_ids: ['o0'] }, correct: true, ratio: 1, score: 1000, time_ms: 0, at: Date.now() });
+    return { ...s, pin, pid: j.player_id as string, rec };
+  };
+
+  it('khóa đang bị giữ: Kết thúc vẫn thành công ngay, học sinh và màn tổ chức đều thấy phòng đã kết thúc', () => {
+    const r = room();
+    r.post('submitAnswer', { pin: r.pin, player_id: r.pid, record: r.rec(0) });
+    r.busy.on = true;
+    expect(() => r.post('hostAction', { pin: r.pin, op: 'pause' })).toThrow(/đang bận/); // lệnh khác vẫn phải chờ khóa
+    const ended = r.post('hostAction', { pin: r.pin, op: 'end' });
+    expect(ended.state).toBe('COMPLETED');
+    expect(ended.answers.length).toBe(1); // không mất câu đã nộp
+    expect(r.post('poll', { pin: r.pin, player_id: r.pid }).state).toBe('COMPLETED');
+    expect(r.post('hostState', { pin: r.pin }).state).toBe('COMPLETED');
+    // khóa rảnh lại: lượt nộp kế tiếp bị từ chối và phiên được ghi hẳn là đã kết thúc, dấu tạm được dọn
+    r.busy.on = false;
+    expect(() => r.post('submitAnswer', { pin: r.pin, player_id: r.pid, record: r.rec(1) })).toThrow(/đã kết thúc/);
+    expect(r.cache.has('E_' + r.pin)).toBe(false);
+    expect(JSON.parse(r.cache.get('S_' + r.pin)!.slice(1)).state).toBe('COMPLETED');
+  });
+
+  it('khóa rảnh: Kết thúc ghi thẳng vào phiên, không để lại dấu tạm', () => {
+    const r = room();
+    expect(r.post('hostAction', { pin: r.pin, op: 'end' }).state).toBe('COMPLETED');
+    expect(r.cache.has('E_' + r.pin)).toBe(false);
+    expect(r.post('hostAction', { pin: r.pin, op: 'end' }).state).toBe('COMPLETED'); // bấm lại không lỗi
   });
 });

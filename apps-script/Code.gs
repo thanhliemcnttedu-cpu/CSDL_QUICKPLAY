@@ -18,7 +18,7 @@
 // HẰNG SỐ CẤU HÌNH
 // ============================================================================
 var APP_NAME = 'Quickplay';
-var APP_VERSION = '1.6.7';
+var APP_VERSION = '1.6.8';
 // Nơi phát hành mã mới để Apps Script TỰ CẬP NHẬT (xem phần TỰ CẬP NHẬT ở cuối tệp).
 // Chỉ đổi được bằng Thuộc tính tập lệnh UPDATE_BASE trong trình soạn thảo (chủ dự án), không đổi được từ bên ngoài.
 var UPDATE_BASE_DEFAULT = 'https://quickplay-delta.vercel.app/apps-script/';
@@ -1023,6 +1023,7 @@ function actHostState_(req) {
       return t;
     });
   } else {
+    settleEnd_(pin);
     flushIfDirty_(pin);
   }
   return s;
@@ -1033,6 +1034,17 @@ function actHostAction_(req) {
   var op = String(req.op || '');
   var OPS = ['start', 'pause', 'resume', 'next', 'lock', 'end', 'kick', 'unlock', 'grade'];
   if (OPS.indexOf(op) < 0) throw userError_('Thao tác không hợp lệ: "' + op + '".');
+
+  if (op === 'end') {
+    // 1.6.8: Kết thúc có hiệu lực NGAY, không xếp hàng sau lượt nộp đáp án của cả lớp.
+    // Ghi dấu kết thúc (một khóa nhỏ trong bộ nhớ đệm, không cần khóa chung) rồi mới thử ghi vào phiên.
+    var view = loadSession_(pin, false);
+    if (view.state !== 'COMPLETED') {
+      CacheService.getScriptCache().put('E_' + pin, String(view.session_id || '') + '|' + Date.now(), CACHE_TTL_S);
+    }
+    var ended = withLockTry_(function () { return loadSession_(pin, true); }, 4000);
+    return ended || loadSession_(pin, false);
+  }
 
   return withLock_(function () {
     var s = loadSession_(pin, true);
@@ -1954,6 +1966,29 @@ function countActivePlayers_(s) {
  * Chỉ nạp lại cache khi đang giữ khóa (locked=true) để tránh ghi đè bản mới bằng bản cũ.
  */
 function loadSession_(pin, locked) {
+  var s = loadSessionRaw_(pin, locked);
+  // 1.6.8: giáo viên đã bấm Kết thúc nhưng lúc đó chưa lấy được khóa (cả lớp đang nộp bài) → dấu kết thúc nằm riêng
+  // trong bộ nhớ đệm. Ai đọc phiên cũng thấy phòng đã kết thúc; lượt nào đang giữ khóa thì ghi hẳn vào phiên.
+  var mark = CacheService.getScriptCache().get('E_' + pin);
+  if (mark) {
+    var cut = mark.lastIndexOf('|');
+    var sameSession = mark.substring(0, cut) === String(s.session_id || '');
+    if (sameSession && s.state !== 'COMPLETED') {
+      completeSession_(s, Number(mark.substring(cut + 1)) || Date.now());
+      if (locked) saveSession_(s, true);
+    }
+    if (locked || !sameSession) CacheService.getScriptCache().remove('E_' + pin);
+  }
+  return s;
+}
+
+/** Ghi dấu kết thúc vào phiên khi rảnh khóa (không chờ lâu); chưa được thì lượt đọc có khóa kế tiếp sẽ ghi. */
+function settleEnd_(pin) {
+  if (!CacheService.getScriptCache().get('E_' + pin)) return;
+  withLockTry_(function () { loadSession_(pin, true); return null; }, 1500);
+}
+
+function loadSessionRaw_(pin, locked) {
   var str = cacheGetBig_('S_' + pin);
   if (str) {
     try { return JSON.parse(str); } catch (e) { /* cache hỏng → đọc Drive */ }
@@ -2030,6 +2065,7 @@ function removeSessionCache_(pin) {
   cacheRemoveBig_('S_' + pin);
   cacheRemoveBig_('Q_' + pin);
   CacheService.getScriptCache().remove('P_' + pin);
+  CacheService.getScriptCache().remove('E_' + pin);
 }
 
 // ---------- Chỉ mục phiên (sessions/_index.json) ----------
