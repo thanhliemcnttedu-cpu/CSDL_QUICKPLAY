@@ -12,6 +12,7 @@ import { kvGet, kvSet, kvDel, kvKeys } from './idb';
 import * as sync from './offlineSync';
 import { currentAccount } from './account';
 import { hedgedPost } from './hedge';
+import { compareVersion } from './installer';
 
 export class ApiError extends Error {
   /** Lỗi tạm thời (mất mạng, máy chủ bận): gửi lại sau vài giây là được */
@@ -34,20 +35,34 @@ const ACTION_TIMEOUT_MS: Record<string, number> = { poll: 20_000, hostState: 20_
  * Đo thực tế: mã Apps Script chạy xong trong khoảng 2 giây, nhưng chặng Google chuyển kết quả về trình duyệt
  * (script.googleusercontent.com) thỉnh thoảng treo hẳn, khoảng một phần tư số yêu cầu; gửi một yêu cầu MỚI thì được ngay.
  * Vì vậy với các lệnh gửi lặp không gây hại (lệnh đọc; nộp bài đã được máy chủ chống trùng), quá số mili giây dưới đây
- * mà chưa có trả lời thì gửi thêm một yêu cầu song song, lấy trả lời nào về trước. Tối đa 3 yêu cầu cho một lệnh.
- * Lệnh ghi khác (vào phòng, lưu bộ đề, điều khiển phòng…) không gửi lặp.
+ * mà chưa có trả lời thì gửi thêm một yêu cầu song song, lấy trả lời nào về trước. Tối đa 5 yêu cầu cho một lệnh.
+ * Vào phòng: chỉ gửi lặp khi máy chủ từ 1.6.9 (chống trùng bằng join_id). Lệnh ghi khác (lưu bộ đề, điều khiển phòng…) không gửi lặp.
  */
 const HEDGE_MS: Record<string, number> = {
-  poll: 3500, hostState: 3500, ping: 4000, verifyTeacher: 4000, examStudent: 6000, getProgress: 6000, getSessionQuiz: 8000, submitAnswer: 8000,
+  poll: 3500, hostState: 3500, ping: 4000, verifyTeacher: 4000, examStudent: 6000, getProgress: 6000, getSessionQuiz: 6000, submitAnswer: 6000, joinSession: 6000, saveProgress: 6000, finishPlayer: 6000,
   listQuizzes: 10_000, listPublicQuizzes: 10_000, getQuiz: 10_000, listSessions: 10_000, listClasses: 10_000, getCatalog: 10_000, driveQuota: 10_000, updateCheck: 10_000,
 };
+/** Máy chủ ở địa chỉ này đã chống trùng lệnh vào phòng chưa (từ 1.6.9). Chỉ nhớ câu trả lời "rồi"; "chưa" thì lần sau hỏi lại. */
+const joinSafe = new Map<string, Promise<boolean>>();
+function canRepeatJoin(url: string): Promise<boolean> {
+  let p = joinSafe.get(url);
+  if (!p) {
+    p = hedgedPost(url, JSON.stringify({ action: 'ping' }), 20_000, 3000)
+      .then((t) => compareVersion(String((JSON.parse(t) as { data?: { version?: string } }).data?.version ?? '0'), '1.6.9') >= 0)
+      .catch(() => false);
+    joinSafe.set(url, p);
+    void p.then((ok) => { if (!ok) joinSafe.delete(url); });
+  }
+  return p;
+}
+
 async function callDrive<T>(action: string, params: Record<string, unknown> = {}, scriptUrlOverride?: string, timeoutMs = ACTION_TIMEOUT_MS[action] ?? DRIVE_TIMEOUT_MS): Promise<T> {
   const s = loadSettings();
   const url = scriptUrlOverride || s.scriptUrl || scriptUrlFromLink();
   if (!url) throw new ApiError('Chưa cấu hình địa chỉ Apps Script. Vào Cài đặt để dán URL Web App.');
   let text: string;
   try {
-    text = await hedgedPost(url, JSON.stringify({ action, teacher_key: s.teacherKey, ...params }), timeoutMs, HEDGE_MS[action] ?? 0);
+    text = await hedgedPost(url, JSON.stringify({ action, teacher_key: s.teacherKey, ...params }), timeoutMs, HEDGE_MS[action] ?? 0, action === 'joinSession' ? canRepeatJoin(url) : undefined);
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw retryable(`Máy chủ Google không trả lời sau ${Math.round(timeoutMs / 1000)} giây. Thử lại sau ít phút.`);
     throw retryable('Không kết nối được máy chủ Google. Kiểm tra mạng Internet hoặc URL Apps Script.');
@@ -426,7 +441,7 @@ export const api = {
     call<{ name: string; class_name: string; code: string; done: boolean }>('examStudent', { pin, student_code }),
   joinSession: (pin: string, name: string, avatar: string, player_id?: string, class_name?: string, reuse_name?: boolean, student_code?: string) =>
     // boot (Apps Script 1.5.8): máy chủ gửi kèm đề và tiến độ; máy chủ cũ bỏ qua, màn làm bài tự tải như trước
-    call<{ player_id: string; player: import('./types').Player; boot?: import('./bootCache').Boot }>('joinSession', { pin, name, avatar, player_id, class_name, reuse_name, student_code, boot: true }),
+    call<{ player_id: string; player: import('./types').Player; boot?: import('./bootCache').Boot }>('joinSession', { pin, name, avatar, player_id, class_name, reuse_name, student_code, boot: true, join_id: uid() }),
   poll: (pin: string, player_id?: string) => call<PollResult>('poll', { pin, player_id }),
   submitAnswer: (pin: string, player_id: string, record: AnswerRecord) => call<{ player: import('./types').Player }>('submitAnswer', { pin, player_id, record }),
   saveProgress: (pin: string, player_id: string, current_index: number, draft: unknown) => call('saveProgress', { pin, player_id, current_index, draft }),

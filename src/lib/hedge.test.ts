@@ -45,18 +45,32 @@ describe('hedgedPost: gửi dự phòng khi Google im lặng', () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
-  it('cả ba yêu cầu đều treo: báo hết giờ, không gửi quá 3 yêu cầu', async () => {
+  it('mọi yêu cầu đều treo: báo hết giờ, không gửi quá 5 yêu cầu', async () => {
     vi.useFakeTimers();
     const f = fakeFetch([]);
-    const p = hedgedPost('u', '{}', 20000, 5000).catch((e) => e.name);
-    await vi.advanceTimersByTimeAsync(25000);
+    const p = hedgedPost('u', '{}', 50000, 5000).catch((e) => e.name);
+    await vi.advanceTimersByTimeAsync(60000);
     expect(await p).toBe('AbortError');
-    expect(f).toHaveBeenCalledTimes(3);
+    expect(f).toHaveBeenCalledTimes(5);
   });
 
-  it('mất mạng: thử lại ngay tối đa 3 lần rồi báo lỗi mạng', async () => {
-    const f = fakeFetch(['fail', 'fail', 'fail']);
+  it('mất mạng: thử lại ngay tối đa 5 lần rồi báo lỗi mạng', async () => {
+    const f = fakeFetch(['fail', 'fail', 'fail', 'fail', 'fail']);
     await expect(hedgedPost('u', '{}', 20000, 5000)).rejects.toBeInstanceOf(TypeError);
-    expect(f).toHaveBeenCalledTimes(3);
+    expect(f).toHaveBeenCalledTimes(5);
+  });
+
+  it('có cổng (lệnh vào phòng): cổng false thì không gửi lặp, cổng true thì gửi lặp', async () => {
+    vi.useFakeTimers();
+    const f1 = fakeFetch(['hang', 'ok2']);
+    const p1 = hedgedPost('u', '{}', 20000, 5000, Promise.resolve(false)).catch((e) => e.name);
+    await vi.advanceTimersByTimeAsync(20001);
+    expect(await p1).toBe('AbortError');
+    expect(f1).toHaveBeenCalledTimes(1);
+    const f2 = fakeFetch(['hang', 'ok2']);
+    const p2 = hedgedPost('u', '{}', 20000, 5000, Promise.resolve(true));
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(await p2).toBe('ok2');
+    expect(f2).toHaveBeenCalledTimes(2);
   });
 });

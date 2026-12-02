@@ -18,7 +18,7 @@
 // HẰNG SỐ CẤU HÌNH
 // ============================================================================
 var APP_NAME = 'Quickplay';
-var APP_VERSION = '1.6.8';
+var APP_VERSION = '1.6.9';
 // Nơi phát hành mã mới để Apps Script TỰ CẬP NHẬT (xem phần TỰ CẬP NHẬT ở cuối tệp).
 // Chỉ đổi được bằng Thuộc tính tập lệnh UPDATE_BASE trong trình soạn thảo (chủ dự án), không đổi được từ bên ngoài.
 var UPDATE_BASE_DEFAULT = 'https://quickplay-delta.vercel.app/apps-script/';
@@ -1284,6 +1284,9 @@ function actJoinSession_(req) {
   var avatar = String(req.avatar || '').slice(0, 300);
   var className = String(req.class_name || '').replace(/\s+/g, ' ').trim().slice(0, 20);
   var pid = req.player_id ? String(req.player_id).slice(0, 64) : '';
+  // 1.6.9: mã của LẦN BẤM "Vào" này (máy học sinh tự sinh). Google đôi khi bỏ lửng câu trả lời nên máy gửi lại cùng lệnh;
+  // cùng join_id thì trả về đúng học sinh đã tạo, không sinh thêm một bạn trùng tên.
+  var joinId = req.join_id ? String(req.join_id).slice(0, 64) : '';
   var sess = null;
 
   var out = withLock_(function () {
@@ -1306,6 +1309,15 @@ function actJoinSession_(req) {
         return { player_id: old.player_id, player: old };
       }
       // player_id không còn trong phòng → coi như vào mới
+    }
+    if (joinId) {
+      var same = s.players.filter(function (p) { return p.join_id === joinId; })[0];
+      if (same) {
+        if (same.kicked) deny('Bạn đã được giáo viên mời ra khỏi phòng này.');
+        same.last_seen = now;
+        saveSession_(s, changed);
+        return { player_id: same.player_id, player: same };
+      }
     }
 
     if (s.state === 'COMPLETED') deny('Phòng đã kết thúc, không thể tham gia.');
@@ -1332,6 +1344,7 @@ function actJoinSession_(req) {
         player_id: newId_('p'), name: String(entry.name).slice(0, MAX_NAME_LEN), class_name: String(examClass).slice(0, 20), student_code: code, avatar: avatar,
         score: 0, correct: 0, answered: 0, current_index: 0, finished: false, last_seen: now, joined_at: now, streak: 0
       };
+      if (joinId) examPlayer.join_id = joinId;
       // Nhiều đề: em nhận đề đang có ít bạn nhất (bằng nhau thì bốc ngẫu nhiên) — giống src/lib/examPaper.ts
       if (Array.isArray(s.papers) && s.papers.length > 1) {
         var counts = s.papers.map(function (_, k) {
@@ -1383,6 +1396,7 @@ function actJoinSession_(req) {
       streak: 0
     };
     if (mine.length) player.attempt_no = mine.length + 1;
+    if (joinId) player.join_id = joinId;
     s.players.push(player);
     saveSession_(s, changed);
     return { player_id: player.player_id, player: player };

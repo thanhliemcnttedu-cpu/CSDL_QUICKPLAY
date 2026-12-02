@@ -189,3 +189,19 @@ describe('Apps Script: Kết thúc có hiệu lực ngay cả khi máy chủ đa
     expect(r.post('hostAction', { pin: r.pin, op: 'end' }).state).toBe('COMPLETED'); // bấm lại không lỗi
   });
 });
+
+describe('Apps Script: lệnh vào phòng gửi lặp không sinh học sinh trùng (1.6.9)', () => {
+  it('cùng join_id gửi 3 lần chỉ tạo một học sinh; lần bấm mới (join_id khác) là một lượt mới', () => {
+    const s = server();
+    const q = s.post('saveQuiz', { quiz: quiz('Đề A', '', 'a') });
+    const { pin } = s.post('createSession', { quiz_id: q.id, settings: { mode: 'classic_live' } });
+    const join = (join_id?: string) => s.post('joinSession', { pin, name: 'An', class_name: '4A1', avatar: 'x', ...(join_id ? { join_id } : {}) });
+    const a = join('j1');
+    expect(join('j1').player_id).toBe(a.player_id);
+    expect(join('j1').player_id).toBe(a.player_id);
+    expect(s.post('hostState', { pin }).players.length).toBe(1);
+    expect(join('j2').player_id).not.toBe(a.player_id);
+    expect(join().player_id).not.toBe(a.player_id); // máy bản cũ không gửi join_id: như trước
+    expect(s.post('hostState', { pin }).players.length).toBe(3);
+  });
+});
