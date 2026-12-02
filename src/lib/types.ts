@@ -282,4 +282,6 @@ export interface PollResult {
   locked?: boolean; // bài của em đang bị khóa do vi phạm
   my_violations?: number;
   question_stats?: Record<string, number>; // thống kê đáp án câu hiện tại (instructor_paced)
+  question_count?: number; // tổng số câu của đề (máy chủ từ 1.6.7) – để màn theo dõi vẽ thanh tiến độ
+  quiz_title?: string; // tên bộ đề (máy chủ từ 1.6.7)
 }

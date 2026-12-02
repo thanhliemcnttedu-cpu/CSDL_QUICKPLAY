@@ -3,7 +3,7 @@ import { Avatar } from '../components/Avatar';
 import { AppFooter } from '../components/AppFooter';
 import { Link, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Play as PlayIcon, Pause, Square, SkipForward, Lock, Copy, ArrowLeft, Download, Users, Trophy, Maximize, ShieldAlert, LayoutDashboard, ChartColumn, Clock } from 'lucide-react';
+import { Play as PlayIcon, Pause, Square, SkipForward, Lock, Copy, ArrowLeft, Download, Users, Trophy, Maximize, ShieldAlert, LayoutDashboard, ChartColumn, Clock, Eye } from 'lucide-react';
 import { CheatMonitor, TopFilter } from '../components/CheatMonitor';
 import { VIOLATION_LABELS } from '../lib/anticheat';
 import { sfx } from '../lib/sound';
@@ -230,6 +230,9 @@ export default function HostLive() {
   const fmtVN = (t: number | string) => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
   const hwCard = link ? { link, pin, title: s.quiz_title, kind: 'Bài tập về nhà', note: s.settings.deadline ? `Hạn nộp: ${fmtVN(s.settings.deadline)}` : undefined } : null;
   const copyLink = () => link && navigator.clipboard.writeText(link).then(() => toast('Đã chép đường dẫn tham gia.', 'ok'));
+  // Link màn theo dõi chỉ xem (mở trên máy chiếu / máy khác, không cần đăng nhập)
+  const watchLink = link.replace('/join?', '/watch?');
+  const copyWatch = () => watchLink && navigator.clipboard.writeText(watchLink).then(() => toast('Đã chép link theo dõi (chỉ xem). Mở link này trên máy chiếu hoặc máy khác.', 'ok'));
   const joinStrip = (s.settings.mode === 'classic_live' || paced) && (s.state === 'IN_PROGRESS' || s.state === 'PAUSED') && (
     <div className="join-strip" aria-label="Mã tham gia cho học sinh vào muộn">
       <span className="grow small">Học sinh vào muộn: vào <b>{joinHost}</b> và nhập mã</span>
@@ -254,6 +257,7 @@ export default function HostLive() {
         <button className="btn icon" onClick={() => document.documentElement.requestFullscreen?.()} aria-label="Toàn màn hình" title="Toàn màn hình (chiếu lên bảng)"><Maximize size={18} /></button>
         {s.state === 'IN_PROGRESS' && s.settings.mode !== 'homework' && <button className="btn" disabled={busy} onClick={() => act('pause')}><Pause size={18} /> Tạm dừng</button>}
         {s.state === 'PAUSED' && <button className="btn accent" disabled={busy} onClick={() => act('resume')}><PlayIcon size={18} /> Tiếp tục</button>}
+        {watchLink && s.settings.mode !== 'exam' && <button className="btn ghost" onClick={copyWatch} title="Chép link màn theo dõi chỉ xem để mở trên máy chiếu hoặc máy khác (không cần đăng nhập)"><Eye size={18} /> Link theo dõi</button>}
         {s.state !== 'COMPLETED' && (
           <button className="btn danger" disabled={busy} onClick={async () => (await askConfirm('Kết thúc phiên ngay bây giờ?')) && act('end')}><Square size={18} /> Kết thúc</button>
         )}

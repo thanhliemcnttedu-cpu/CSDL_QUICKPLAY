@@ -390,6 +390,8 @@ export function pollView(s: Session, playerId?: string): PollResult {
     kicked: me?.kicked,
     locked: me?.locked,
     my_violations: me?.violations ?? 0,
+    question_count: s.question_count,
+    quiz_title: s.quiz_title,
     question_stats: stats,
   };
 }

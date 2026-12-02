@@ -1,0 +1,47 @@
+/* Màn theo dõi lớp (chỉ xem) – chữ to theo màn hình để chiếu lên máy chiếu, ti vi */
+.watch { width: 100%; max-width: min(1720px, 96vw); margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: clamp(12px, 1.6vh, 22px); flex: 1 0 auto; color: var(--fg); }
+.watch-top { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.watch-logo { text-decoration: none; flex: none; }
+.watch-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 260px; min-width: 0; }
+.watch-title b { font-family: var(--font-head); font-size: clamp(1.2rem, 0.9rem + 1vw, 2rem); overflow-wrap: anywhere; }
+.watch-ro { background: #eef2ff; color: #3730a3; border: 1.5px solid #c7d2fe; font-size: 0.95rem; gap: 6px; }
+.watch-pin { font-family: var(--font-display, var(--font-head)); font-weight: 900; font-size: clamp(1.6rem, 1rem + 1.8vw, 3rem); color: var(--primary-ink); letter-spacing: 0.04em; white-space: nowrap; }
+
+.watch-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 1.2vw, 18px); }
+.watch-nums > div { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: clamp(10px, 1.4vw, 20px); border-radius: 20px; background: #fff; border: 2px solid var(--border); text-align: center; }
+.watch-nums b { font-family: var(--font-head); font-weight: 900; font-size: clamp(1.8rem, 1.1rem + 2.2vw, 3.6rem); line-height: 1; }
+.watch-nums span { font-weight: 700; font-size: clamp(0.95rem, 0.8rem + 0.5vw, 1.35rem); }
+.watch-nums .doing { background: var(--primary-soft); border-color: #9cc3ff; color: var(--primary-ink); }
+.watch-nums .done { background: #ecfbf2; border-color: #86d9a8; color: #0b6a33; }
+
+.watch-lobby { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.watch-chip { margin: 0; padding-right: 14px; font-size: clamp(1rem, 0.85rem + 0.6vw, 1.5rem); }
+
+.watch-card { padding: clamp(8px, 1vw, 18px); }
+.watch-table { font-size: clamp(1rem, 0.8rem + 0.6vw, 1.5rem); }
+.watch-table th { font-size: 0.78em; white-space: nowrap; }
+.watch-table td { vertical-align: middle; }
+.watch-table .rk { font-family: var(--font-head); font-weight: 900; font-size: 1.25em; color: var(--primary-ink); text-align: center; width: 3.2em; }
+.watch-table .sum { font-weight: 900; font-size: 1.1em; white-space: nowrap; }
+.watch-table tr.top-1 { background: #fff8db; }
+.watch-table tr.top-2 { background: #f3f6fb; }
+.watch-table tr.top-3 { background: #fff1e6; }
+.watch-table .progress { height: 12px; }
+@media (max-width: 640px) {
+  .watch { padding: 12px; }
+  .watch-nums > div { flex-direction: column; gap: 2px; padding: 10px 4px; }
+  .watch-nums svg { display: none; }
+  /* điện thoại: ẩn cột lớp và điểm thưởng để bảng không phải kéo ngang */
+  .watch-table th:nth-child(3), .watch-table td:nth-child(3), .watch-table th:nth-child(7), .watch-table td:nth-child(7) { display: none; }
+  .watch-top .btn.sm { flex: 1; justify-content: center; }
+  /* thu gọn để bảng vừa bề ngang điện thoại: bỏ ảnh đại diện, cột tiến độ hẹp lại, chữ nhỏ hơn một chút */
+  .watch-table { font-size: 0.92rem; }
+  .watch-table th, .watch-table td { padding: 8px 5px; }
+  .watch-table td:nth-child(4) { min-width: 64px !important; }
+  .watch-table td:nth-child(2) .row { flex-wrap: wrap !important; gap: 4px !important; }
+  .watch-table td:nth-child(2) .row > :first-child { display: none; }
+  .watch-table { min-width: 0; }
+  .watch-table th { white-space: normal; }
+  .watch-table .rk { width: 2em; }
+  .watch-card { padding: 6px; }
+}

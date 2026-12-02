@@ -20,6 +20,10 @@ const SHORT_LINKS: Record<string, string> = {
   '/adminquantri': '/admin',
   // Học sinh tham gia trò chơi
   '/join': '/join',
+  // Giáo viên theo dõi lớp trên máy khác (chỉ xem)
+  '/watch': '/watch',
+  '/theo-doi': '/watch',
+  '/theodoi': '/watch',
   '/jon': '/join',
   '/hoc-sinh': '/join',
   '/hocsinh': '/join',

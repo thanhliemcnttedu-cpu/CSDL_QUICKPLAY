@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Cloud, Mic, Sparkles, Shapes, MonitorSmartphone, FileText, ArrowRight, Gamepad2, CircleHelp } from 'lucide-react';
+import { Cloud, Mic, Sparkles, Shapes, MonitorSmartphone, FileText, ArrowRight, Gamepad2, CircleHelp, Eye } from 'lucide-react';
 import { Brand } from '../App';
 import { AppFooter } from '../components/AppFooter';
 import { JoinShare } from '../components/JoinShare';
@@ -77,6 +77,9 @@ export function Home() {
               />
             </label>
             <button className="btn accent lg">Vào phòng</button>
+            <Link to={/^\d{6}$/.test(pin) ? `/watch?pin=${pin}` : '/watch'} className="btn ghost sm" style={{ alignSelf: 'center' }} title="Thầy cô xem tình hình lớp trên máy chiếu hoặc máy khác, không cần đăng nhập">
+              <Eye size={16} /> Giáo viên theo dõi lớp (chỉ xem)
+            </Link>
             <JoinShare />
           </form>
         </section>

@@ -18,7 +18,7 @@
 // HẰNG SỐ CẤU HÌNH
 // ============================================================================
 var APP_NAME = 'Quickplay';
-var APP_VERSION = '1.6.6';
+var APP_VERSION = '1.6.7';
 // Nơi phát hành mã mới để Apps Script TỰ CẬP NHẬT (xem phần TỰ CẬP NHẬT ở cuối tệp).
 // Chỉ đổi được bằng Thuộc tính tập lệnh UPDATE_BASE trong trình soạn thảo (chủ dự án), không đổi được từ bên ngoài.
 var UPDATE_BASE_DEFAULT = 'https://quickplay-delta.vercel.app/apps-script/';
@@ -1874,7 +1874,10 @@ function buildPollResult_(s, me, now) {
     current_index: s.current_index || 0,
     question_locked: !!s.question_locked,
     server_now: now,
-    players: players
+    players: players,
+    // 1.6.7: tổng số câu và tên đề cho màn theo dõi chỉ xem (không lộ nội dung câu hỏi hay đáp án)
+    question_count: s.question_count || 0,
+    quiz_title: String(s.quiz_title || '')
   };
   if (examMode && parseTime_(s.settings.deadline)) r.deadline = parseTime_(s.settings.deadline); // giờ thu bài
   if (s.question_opened_at) r.question_opened_at = s.question_opened_at;

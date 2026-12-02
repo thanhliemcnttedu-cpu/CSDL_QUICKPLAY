@@ -26,6 +26,18 @@
       "destination": "/index.html"
     },
     {
+      "source": "/watch",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/theo-doi",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/theodoi",
+      "destination": "/index.html"
+    },
+    {
       "source": "/jon",
       "destination": "/index.html"
     },

@@ -34,6 +34,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Admin = lazy(() => import('./pages/Admin'));
 const DevicePreview = lazy(() => import('./pages/DevicePreview'));
 const Help = lazy(() => import('./pages/Help'));
+const Watch = lazy(() => import('./pages/Watch'));
 
 export function Brand() {
   return (
@@ -166,6 +167,7 @@ export function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/devices" element={<DevicePreview />} />
               <Route path="/huong-dan" element={<Help />} />
+              <Route path="/watch" element={<Watch />} />
               <Route path="/teacher/login" element={<Login role="teacher" />} />
               <Route path="/admin" element={<Admin />} />
               <Route path="*" element={<Home />} />
