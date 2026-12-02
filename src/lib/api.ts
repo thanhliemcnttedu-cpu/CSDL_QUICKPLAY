@@ -386,7 +386,12 @@ export function startSync() {
   const active = () => loadSettings().backend === 'drive' && !scriptUrlFromLink() && navigator.onLine !== false;
   const pullNow = () => { if (active()) void sync.runSync(syncTransport, { pull: true }); };
   window.addEventListener('online', pullNow);
-  window.setInterval(() => { if (active()) void sync.runSync(syncTransport, { pull: false }); }, 60_000);
+  // Mỗi phút đẩy hàng đợi. Lượt trước chưa kết nối được Drive (Google chậm, vừa cập nhật Apps Script…) thì kéo về lại luôn,
+  // để huy hiệu "Chưa kết nối Drive" và thư viện tự hồi phục mà không phải tải lại trang.
+  window.setInterval(() => {
+    if (!active()) return;
+    void sync.status().then((st) => sync.runSync(syncTransport, { pull: st.offline }));
+  }, 60_000);
   pullNow();
 }
 

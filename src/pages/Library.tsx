@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Play, Pencil, Trash2, Upload, Sparkles, Copy, Globe, Lock, BookOpenCheck, Eye, FolderInput, FolderTree, ChevronDown, ChevronUp, DatabaseZap, Star, CopyPlus, Layers, Download, Share2 } from 'lucide-react';
 import type { Catalog, Quiz, QuizSummary } from '../lib/types';
 import { api } from '../lib/api';
+import { SYNC_EVENT } from '../lib/offlineSync';
 import { buildPublicCatalog } from '../lib/publicCatalog';
 import { Pager } from '../components/Pager';
 
@@ -77,6 +78,15 @@ export default function Library() {
   }, []);
   useEffect(() => {
     load();
+  }, [load]);
+  // Lượt đồng bộ với Drive vừa xong (kéo về khi mở trang, đẩy lên mỗi phút, có mạng lại): nạp lại danh sách,
+  // nhờ vậy bộ đề thêm / xóa ở máy khác hoặc lần tải đầu bị chậm đều tự hiện, không phải tải lại trang.
+  useEffect(() => {
+    const onSync = (e: Event) => {
+      if (!(e as CustomEvent<{ offline?: boolean }>).detail?.offline) load();
+    };
+    window.addEventListener(SYNC_EVENT, onSync);
+    return () => window.removeEventListener(SYNC_EVENT, onSync);
   }, [load]);
 
   // Nút đang chọn đã bị xóa (hoặc danh mục đổi ở máy khác) thì quay về "Tất cả bộ đề"
