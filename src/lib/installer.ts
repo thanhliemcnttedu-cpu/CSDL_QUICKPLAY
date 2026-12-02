@@ -62,15 +62,33 @@ export async function loadScriptCode(kind: InstallKind): Promise<string> {
 }
 
 /** Hỏi máy chủ Apps Script tên và phiên bản (không cần khóa). */
-export async function pingScript(url: string): Promise<{ name: string; version: string; self_update?: boolean }> {
-  let res: Response;
-  try {
-    res = await fetch(url.trim(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'ping' }), redirect: 'follow' });
-  } catch {
-    throw new Error('Không mở được link này. Kiểm tra mạng Internet, và bản triển khai đã đặt "Người có quyền truy cập: Bất kỳ ai" chưa.');
+export async function pingScript(url: string, timeoutMs = 20000): Promise<{ name: string; version: string; self_update?: boolean }> {
+  // Có giới hạn chờ: Google đôi khi không trả lời (nhất là ngay sau khi triển khai bản mới), không để màn kiểm tra quay mãi.
+  // Hết giờ thì tự thử lại một lần rồi mới báo lỗi.
+  const once = async () => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      const r = await fetch(url.trim(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'ping' }), redirect: 'follow', signal: ctl.signal });
+      return await r.text();
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let text = '';
+  for (let i = 0; ; i++) {
+    try {
+      text = await once();
+      break;
+    } catch (e) {
+      const timedOut = (e as Error)?.name === 'AbortError';
+      if (timedOut && i === 0) continue;
+      if (timedOut) throw new Error(`Máy chủ Apps Script không trả lời sau ${Math.round((timeoutMs * 2) / 1000)} giây. Thầy cô chờ khoảng một phút rồi bấm Kiểm tra lại; nếu vẫn vậy, mở link /exec trong một thẻ mới để xem Google báo gì.`);
+      throw new Error('Không mở được link này. Kiểm tra mạng Internet, và bản triển khai đã đặt "Người có quyền truy cập: Bất kỳ ai" chưa.');
+    }
   }
   try {
-    const j = JSON.parse(await res.text()) as { ok: boolean; data?: { name: string; version: string; self_update?: boolean }; error?: string };
+    const j = JSON.parse(text) as { ok: boolean; data?: { name: string; version: string; self_update?: boolean }; error?: string };
     if (j.ok && j.data) return j.data;
     throw new Error(j.error || 'Máy chủ trả lời không đúng.');
   } catch (e) {
