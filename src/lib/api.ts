@@ -23,7 +23,13 @@ const DRIVE_TIMEOUT_MS = 120_000;
 /** Lệnh đọc khi mở trang (thư viện, danh mục, lớp học): quá 45 giây thì dùng bản trên máy, không để trang quay mãi. */
 const READ_TIMEOUT_MS = 45_000;
 
-async function callDrive<T>(action: string, params: Record<string, unknown> = {}, scriptUrlOverride?: string, timeoutMs = DRIVE_TIMEOUT_MS): Promise<T> {
+/**
+ * Lệnh hỏi định kỳ (màn tổ chức, máy học sinh, màn theo dõi): lượt sau chỉ chạy khi lượt trước xong, nên một yêu cầu bị
+ * Google bỏ lửng làm màn hình đứng im tới khi tải lại trang. Quá 15 giây thì bỏ lượt đó và hỏi lại ngay.
+ */
+const ACTION_TIMEOUT_MS: Record<string, number> = { poll: 15_000, hostState: 15_000, joinSession: 30_000, getSessionQuiz: 30_000, submitAnswer: 30_000, examRoster: 20_000 };
+
+async function callDrive<T>(action: string, params: Record<string, unknown> = {}, scriptUrlOverride?: string, timeoutMs = ACTION_TIMEOUT_MS[action] ?? DRIVE_TIMEOUT_MS): Promise<T> {
   const s = loadSettings();
   const url = scriptUrlOverride || s.scriptUrl || scriptUrlFromLink();
   if (!url) throw new ApiError('Chưa cấu hình địa chỉ Apps Script. Vào Cài đặt để dán URL Web App.');

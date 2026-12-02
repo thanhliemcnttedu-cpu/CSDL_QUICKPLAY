@@ -53,7 +53,7 @@ export function Join() {
   // rồi gắn vào đường dẫn như khi bấm link. Mỗi mã chỉ hỏi một lần.
   const book = useRef<{ pin: string; refs: Promise<string[]> } | null>(null);
   const resolvePin = (p: string, again = false) => {
-    if (again || book.current?.pin !== p) book.current = { pin: p, refs: lookupPin(p) };
+    if (again || book.current?.pin !== p) book.current = { pin: p, refs: lookupPin(p, again) };
     return book.current.refs;
   };
   const attach = (ref: string) => setParams((old) => { const n = new URLSearchParams(old); n.set('pin', pin); n.set('s', ref); return n; }, { replace: true });

@@ -36,18 +36,25 @@ export function currentAccount(): Account | null {
   }
 }
 
-async function call<T>(action: string, params: Record<string, unknown> = {}): Promise<T> {
+async function call<T>(action: string, params: Record<string, unknown> = {}, timeoutMs = 45_000): Promise<T> {
   const url = adminUrl();
   if (!url) throw new AccountError('Chưa cấu hình máy chủ tài khoản.');
-  let res: Response;
+  let text: string;
+  // Có giới hạn chờ: Google đôi khi bỏ lửng yêu cầu, không để màn hình quay mãi
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, ...params }), redirect: 'follow' });
-  } catch {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, ...params }), redirect: 'follow', signal: ctl.signal });
+    text = await res.text();
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw new AccountError(`Máy chủ tài khoản không trả lời sau ${Math.round(timeoutMs / 1000)} giây. Hãy thử lại.`);
     throw new AccountError('Không kết nối được máy chủ tài khoản. Hãy kiểm tra mạng Internet.');
+  } finally {
+    clearTimeout(timer);
   }
   let json: { ok: boolean; data?: T; error?: string };
   try {
-    json = JSON.parse(await res.text());
+    json = JSON.parse(text);
   } catch {
     throw new AccountError('Máy chủ tài khoản trả về dữ liệu không hợp lệ.');
   }
@@ -177,14 +184,32 @@ export function releasePin(pin: string): void {
   if (a && adminUrl()) call('pinRelease', { username: a.username, token: a.token, pin }).catch(() => {});
 }
 /** Học sinh nhập mã PIN: tra ra máy chủ của giáo viên (có thể nhiều hơn một nếu hai giáo viên trùng mã). Không tra được thì trả về mảng rỗng. */
-export async function lookupPin(pin: string): Promise<string[]> {
+export async function lookupPin(pin: string, fresh = false): Promise<string[]> {
   if (!adminUrl()) return [];
+  // Máy này vừa tra mã này rồi (vào lại phòng, tải lại trang, mở màn theo dõi): dùng luôn, khỏi hỏi máy chủ tài khoản thêm một lượt
+  const KEY = 'quickplay.pinref.' + pin;
+  if (!fresh) {
+    try {
+      const c = JSON.parse(localStorage.getItem(KEY) || 'null') as { at: number; refs: string[] } | null;
+      if (c && Date.now() - c.at < PIN_REF_TTL_MS && Array.isArray(c.refs) && c.refs.length) return c.refs;
+    } catch { /* bỏ qua */ }
+  }
   try {
-    const r = await call<{ refs: string[] }>('pinLookup', { pin });
-    return Array.isArray(r.refs) ? r.refs.filter((x) => /^[\w-]{20,200}$/.test(x)) : [];
+    const r = await call<{ refs: string[] }>('pinLookup', { pin }, 12_000);
+    const refs = Array.isArray(r.refs) ? r.refs.filter((x) => /^[\w-]{20,200}$/.test(x)) : [];
+    try {
+      if (refs.length) localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), refs }));
+      else localStorage.removeItem(KEY);
+    } catch { /* bỏ qua */ }
+    return refs;
   } catch {
     return [];
   }
+}
+const PIN_REF_TTL_MS = 6 * 60 * 60 * 1000;
+/** Mã PIN không còn dẫn tới phòng (phòng đã xóa, mã đổi chủ): quên kết quả đã nhớ để lần sau tra lại. */
+export function forgetPin(pin: string) {
+  try { localStorage.removeItem('quickplay.pinref.' + pin); } catch { /* bỏ qua */ }
 }
 
 // ---------- quản trị ----------

@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Download, Eye, Maximize, Users, CheckCircle2, PencilLine, WifiOff } from 'lucide-react';
 import type { PollResult } from '../lib/types';
 import { api } from '../lib/api';
-import { lookupPin } from '../lib/account';
+import { forgetPin, lookupPin } from '../lib/account';
 import { startPolling } from '../lib/pollTimer';
 import { download, totalOf } from '../lib/report';
 import { Avatar } from '../components/Avatar';
@@ -60,7 +60,10 @@ export default function Watch() {
     } catch (e) {
       // lỗi tạm thời (mất mạng, máy chủ bận): giữ nguyên bảng đang xem, chỉ báo đang mất kết nối
       if ((e as { retryable?: boolean }).retryable) setOffline(true);
-      else setErr((e as Error).message);
+      else {
+        forgetPin(pin); // mã không còn dẫn tới phòng: lần nhập sau tra lại từ đầu
+        setErr((e as Error).message);
+      }
       return false;
     }
   }, [pin]);
